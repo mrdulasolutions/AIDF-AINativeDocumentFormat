@@ -129,4 +129,5 @@ node packages/aidf-ts/test/verify.test.ts
 
 AIDF **v0.3.0** is an open-source beta reference implementation. See [SECURITY.md](SECURITY.md) before using it for regulated workloads (no third-party cryptographic audit has been performed yet).
 
-Licensed under the [Apache License 2.0](LICENSE).
+Copyright © 2026 **Carolina SI/AI**, a DBA of **MR Dula Enterprise, LLC**.  
+Licensed under the [Apache License 2.0](LICENSE) (see [NOTICE](NOTICE)).

@@ -11,5 +11,6 @@
   "scripts": {
     "test": "node test/verify.test.ts"
   },
+  "author": "Carolina SI/AI, a DBA of MR Dula Enterprise, LLC",
   "license": "Apache-2.0"
 }

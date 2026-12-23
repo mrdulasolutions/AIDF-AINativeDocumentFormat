@@ -8,6 +8,7 @@ version = "0.3.0"
 description = "AI-Native Document Format — hybrid PDF/A-4f container with post-quantum signatures, encryption, edit ledger, batch CLI, MCP server, and web viewer."
 readme = "README.md"
 license = { text = "Apache-2.0" }
+authors = [{ name = "Carolina SI/AI, a DBA of MR Dula Enterprise, LLC" }]
 requires-python = ">=3.9"
 keywords = ["pdf", "ai", "post-quantum", "slh-dsa", "ml-kem", "mcp", "c2pa", "pdfa-4f", "document-security"]
 classifiers = [
