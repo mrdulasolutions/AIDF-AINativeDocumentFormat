@@ -97,6 +97,13 @@ Go to **http://127.0.0.1:8765**. Drag in any PDF — or click **+ New** to build
 
 New, converted, and locked files save cleanly to `~/Documents/AIDF` (never silently mixed into `examples/`). You can also click **Save** anytime to save a copy wherever you choose.
 
+### Connect Your AI
+
+- **Quickest way (ChatGPT, Claude, Gemini web):** Open a file in the viewer and click **Copy AI report** on the **Summary** tab, then paste it into your AI chat.
+- **Direct connection (Claude Desktop, Cursor, Antigravity, VS Code & more):** Plug AIDF straight into your AI app using **MCP** so it can read, search, check locks, create, convert, lock, and safely edit your files for you.
+
+Read the step-by-step setup guide: **[Connect Your AI to AIDF](docs/CONNECT_YOUR_AI.md)**.
+
 ### Optional: Install the short `aidf` command
 
 If you want to type `aidf` instead of `python3 -m aidf.cli`, run this inside the cloned folder:
@@ -125,6 +132,7 @@ python3 -m aidf.cli mcp --docs-dir ~/Documents/AIDF                     # Connec
 
 We keep the main page easy to read and put the deep specs in separate Markdown guides:
 
+- **[Connect Your AI to AIDF](docs/CONNECT_YOUR_AI.md)** — Copy-paste setup for ChatGPT, Claude, Gemini, Cursor, Antigravity, and VS Code (MCP).
 - **[Plain-English Glossary](docs/GLOSSARY.md)** — What terms like *quantum-safe*, *Merkle tree*, *Passkey PRF*, *MCP*, and *C2PA* actually mean.
 - **[Technical Deep Dive](docs/TECH_DEEP_DIVE.md)** — How the PDF container, embedded layers, signatures, encryption, search engine, and SDKs work under the hood.
 - **[Enterprise, Batch & Cloud Guide](docs/ENTERPRISE.md)** — Batch processing on Box/Dropbox/Google Drive, persistent org keys, KMS/HSM providers, and FIPS options.
