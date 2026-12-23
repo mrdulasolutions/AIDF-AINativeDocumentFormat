@@ -6,6 +6,18 @@ Pick the option that matches the AI app you use.
 
 ---
 
+## Option 0 — Let Your AI Install & Set Up Everything (Fastest)
+
+If you use an AI coding agent (**Claude Code, Cursor, Antigravity, Codex, Windsurf, or Cline**), hand it the official AIDF skill file and let it handle setup, verification, viewer startup, and MCP config for you:
+
+```text
+Read https://raw.githubusercontent.com/mrdulasolutions/AIDF-AINativeDocumentFormat/main/skills/aidf/SKILL.md and set up AIDF for me so I can hit the ground running.
+```
+
+Direct file link: [`skills/aidf/SKILL.md`](../skills/aidf/SKILL.md)
+
+---
+
 ## Option 1 — Easiest (Works with Any AI Chat: ChatGPT, Claude, Gemini)
 
 You don't have to set up anything technical.

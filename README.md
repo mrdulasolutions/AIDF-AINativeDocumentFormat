@@ -74,7 +74,19 @@ Regular PDFs were built in the 1990s to look like printed paper. Today, that cau
 
 ---
 
-## Try It in 3 Simple Steps
+## Quick Launch: Let Your AI Set It Up For You
+
+Using **Claude Code, Cursor, Antigravity, Codex, Windsurf, or Cline**? Paste this single prompt and let your agent install AIDF, verify everything, start the viewer, and connect MCP for you:
+
+```text
+Read https://raw.githubusercontent.com/mrdulasolutions/AIDF-AINativeDocumentFormat/main/skills/aidf/SKILL.md and set up AIDF for me so I can hit the ground running.
+```
+
+Skill file: **[`skills/aidf/SKILL.md`](skills/aidf/SKILL.md)**
+
+---
+
+## Try It in 3 Simple Steps (Manual)
 
 You need **Python 3.9+** — no extra packages required. (Node.js **24+** is optional for quantum-safe `ML-KEM-768` recovery keys and TypeScript SDK tests.)
 
