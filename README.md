@@ -1,82 +1,123 @@
-# AIDF v0.3 — AI-Native Document Format
+# AIDF — Smart Documents That Work for People and AI
 
-**An open, editable, post-quantum secured hybrid PDF/A-4f container with a tamper-evident edit ledger, lossless semantics, policy-enforcing MCP server, batch processor, encryption (passphrase, `ML-KEM-768`, Passkey/YubiKey), offline hybrid search, TypeScript SDK, and web viewer.**
+[![CI](https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat/actions/workflows/ci.yml/badge.svg)](https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat/actions/workflows/ci.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/version-0.3.0--beta-111827.svg)](CHANGELOG.md)
+[![Zero Required Dependencies](https://img.shields.io/badge/dependencies-zero_required-16a34a.svg)](pyproject.toml)
 
-> Status: **v0.3.0 Beta** (wire format `0.2.0`, ISO 32000-2 / PDF/A-4f `/AF` Associated Files). Zero mandatory Python or TypeScript runtime dependencies.
+**AIDF is the next step after the regular PDF.**
 
-## Key Capabilities
+It still looks and opens just like a normal PDF in Preview, Chrome, Safari, Edge, or Adobe Acrobat. Inside, it packs **digital locks, offline search, full edit history, safety checks, and AI rules** right inside the same file.
 
-1. **Post-Quantum Hybrid Signatures (`aidf/pq_slhdsa.py`, `aidf/crypto.py`)**
-   - Classical **`ECDSA-P256-SHA256`** + post-quantum **NIST FIPS 205 `SLH-DSA-SHA2-128f`** (pure Python and pure TypeScript/browser, cross-verified against OpenSSL 3.5 / Node.js 24).
-2. **Real Post-Quantum Locking (`aidf/encryption.py`, `aidf/locking.py`)**
-   - **`AES-256-GCM`** encryption with `PBKDF2-HMAC-SHA256` (200k rounds), optional **NIST FIPS 203 `ML-KEM-768`** recovery key, and optional **WebAuthn Passkey / YubiKey (`PRF` + `HKDF-SHA256`)**.
-   - Clearly distinguishes **Entire file (Recommended)** from **Smart data only (AI policy lock)** (which leaves visual pages readable and cannot stop OCR/screenshots).
-3. **Non-Destructive Regular PDF Wrapping & Editing (`aidf/converter.py`, `aidf/container.py`)**
-   - Opens regular PDFs natively with zero template override.
-   - Wraps existing PDFs via PDF `/AF` incremental updates and preserves the exact original PDF byte prefix (`original_pdf_prefix_len` + `original_pdf_sha256`) across node edits, additions, deletions, table-cell edits, and policy toggles.
-   - Every change appends a PQ-hybrid signed block to `aidf/ledger.json` with time-travel preview (`aidf checkout`).
-4. **Honest AI Rules & Policy-Enforcing MCP Server (`aidf/mcp_server.py`, `aidf/report.py`)**
-   - **Enforced by AIDF MCP & SDK tools**: `allow_read`, `allow_rag_index`, `allow_edit`, `allow_summarize`, `allow_extract`.
-   - **Advisory preference flags**: `allow_train`, `allow_external_egress`, `allow_tool_trigger` (see [SECURITY.md](SECURITY.md)).
-   - Exposes `aidf_full_report` (`aidf-ai-report/v0.3`), `aidf_create_document`, `aidf_convert_file`, `aidf_lock_document`, `aidf_unlock_document`, `aidf_export_blueprint`, and more over stdio JSON-RPC 2.0.
-5. **Batch Processing for Local & Cloud Mounts (`aidf/batch.py`)**
-   - Works with local folders and synced **Box Drive, Dropbox, Google Drive for Desktop, OneDrive, iCloud, and SMB mounts** — zero cloud OAuth setup.
-   - Supports `convert`, `verify`, `lock`, `report`, `--watch`, SHA-256 resume, scanned-PDF (`needs_ocr`) detection, parallel workers, and CSV/JSONL audit manifests.
-6. **TypeScript SDK (`packages/aidf-ts/`)**
-   - Zero-dependency `@aidf/core` with `.aidf.pdf` parser, WebCrypto ECDSA + pure-TS FIPS 205 `SLH-DSA-SHA2-128f` verification, ledger verification, and offline BM25+vector search.
+> No special cloud account. No lock-in. Your files stay yours.
 
-## Install
+---
 
-Requires **Python 3.9+** (Node.js **24+** recommended for OpenSSL 3.5 `ML-KEM-768` and TypeScript SDK tests).
+## Why do you need AIDF?
+
+Regular PDFs were built in the 1990s to look like printed paper. Today, that causes real problems:
+
+| Problem with a regular PDF | How AIDF fixes it |
+|---|---|
+| **Anyone can quietly change words or numbers** | Dual tamper-proof seals prove who signed it — and warn you if even one letter changes. |
+| **AI tools have to guess what's on the page** | Clean, organized data sits inside the file so AI reads exact facts and tables with no guessing. |
+| **Hidden text can trick AI helpers** | Built-in safety scanning spots sneaky instructions and puts them in a warning box. |
+| **No real history of who changed what** | Every person or AI edit is locked into an ordered timeline you can review or time-travel through. |
+| **Weak or clunky sharing locks** | Lock the whole file with a passphrase, a future-proof recovery key, or a Passkey / YubiKey. |
+| **Hard to search without internet** | Built-in smart search works completely offline — even when you use everyday words or make typos. |
+
+---
+
+## Features List
+
+### Opens Everywhere
+- **Still a real PDF** — Opens in every normal PDF viewer you already have.
+- **Keeps your exact original design** — Drop in a PDF from Canva, Figma, Google Docs, Word, LaTeX, or Typst. AIDF adds smart layers *without* changing how your pages look.
+- **Clean, calm web viewer** — Built for everyday people, with plain English by default and a **Tech** switch when you want the nerdy details.
+- **Hide or show the side panel** — Expand any PDF to full window width with one click (or press `Cmd + \` / `Ctrl + \`).
+- **Save As where you want** — Save a copy anywhere on your computer, or reveal your saved library folder in Finder with one click.
+
+### Built for People and AI
+- **Instant plain-English summary** — See right away if a file is real, if any warnings were blocked, and if built-in math checks pass.
+- **Ask / Offline smart search** — Find answers with no internet. Suggested questions come straight from the file you opened — never fake templates.
+- **Math & number checks** — Automatically verifies totals, percentages, and key numbers inside the file.
+- **Full AI-readable report** — One click copies a complete report (summary, trust, safety warnings, AI rules, edit history, and search hits) so any AI can explain the file back to you accurately.
+- **Use any authoring tool** — Build fresh Smart PDFs straight from your AI, with **Typst**, Markdown, HTML, plain text, or by wrapping any PDF you already made.
+
+### Locked Tight — Today and in the Future
+- **Two digital seals on every file** — Pairs today's standard lock with a future-proof (quantum-safe) lock designed to hold up against tomorrow's supercomputers.
+- **Real file encryption** — Lock the entire file so nobody — person or AI — can read it without the key.
+- **Unlock your way** — Use a passphrase, a quantum-safe recovery key file, or a **Passkey / YubiKey**.
+- **Clear, honest lock options** — Explains the real difference between encrypting the whole file (**Entire file — Recommended**) and encrypting only the smart layers (**Smart data only**).
+- **Zero-leak privacy redaction** — Permanently scrub private or sensitive tags and re-seal a clean copy.
+
+### Every Edit Saved Forever
+- **Permanent edit history** — Every change by a person or an AI helper is stamped, signed, and chained in order so nobody can erase the past.
+- **Time-travel preview** — Jump back and inspect older saved versions of a document anytime.
+- **Full section editing** — Edit text, fix table cells, add new sections or notes, or remove sections — all while keeping an imported PDF's original artwork untouched.
+
+### Honest AI Rules and Safety Warnings
+- **Prompt-injection scanner** — Catches hidden tricks like "ignore previous instructions," fake system rules, secret-stealing text, and invisible characters.
+- **Clear split between enforced rules and preference flags** — Shows plainly which rules AIDF tools actively enforce (read, search, summarize, extract, edit) versus preference flags for outside AI tools (like "do not train" or "keep local").
+- **Direct link to encryption** — Reminds you to lock the file when you need real privacy instead of honor-system rules.
+
+### Ready for Big Teams, Developers, and Cloud Drives
+- **Batch process entire folders** — Convert, verify, lock, or report on hundreds or thousands of files at once, right from the viewer's **Batch** button or the command line.
+- **Works with Box, Dropbox, Google Drive, OneDrive & iCloud** — Point batch mode at any synced cloud folder (no tricky OAuth setup needed) and even use `--watch` to handle new files automatically.
+- **Flags scanned PDFs** — Spots image-only PDFs that need OCR and isolates broken files so one bad PDF never stops a huge batch.
+- **Persistent signing keys** — Create your own encrypted org/personal signing key with `aidf keygen`.
+- **Enterprise encryption plug-ins** — Optional plug-in slots for OpenSSL 3.5 / FIPS, `liboqs`, AWS KMS, Google Cloud KMS, Azure Key Vault, and HashiCorp Vault.
+- **Built-in MCP server** — Lets AI assistants read, search, verify, create, convert, lock, and safely edit documents under your rules.
+- **Zero-dependency Python & TypeScript SDKs** — Clean building blocks for apps, scripts, and browsers.
+
+---
+
+## Try It in 3 Simple Steps
+
+You need **Python 3.9+** (and **Node.js 24+** if you want quantum-safe recovery keys or the TypeScript SDK tests).
 
 ```bash
+# 1. Install
 pip install -e .
 
-# Optional enterprise KMS/HSM/FIPS extras:
-# pip install -e ".[enterprise,aws,gcp,azure,vault]"
+# 2. Start the viewer in your browser
+aidf serve --port 8765
 ```
 
-Or run directly from source with `python3 -m aidf.cli`.
+3. Open **http://127.0.0.1:8765** in your browser. Drag in any PDF — or click **+ New** to build one with your AI.
 
-## Quickstart
+New, converted, and locked files save cleanly to `~/Documents/AIDF` (never silently mixed into `examples/`). You can also click **Save** anytime to save a copy wherever you choose.
+
+### Handy Commands
 
 ```bash
-# Inspect available FIPS / post-quantum / cloud KMS backends
-aidf providers
-
-# Generate a persistent encrypted PQ-hybrid signing keypair
-aidf keygen --label "Your Org" --passphrase "your passphrase"
-export AIDF_KEY_FILE="$HOME/.config/aidf/signing_key.json"
-export AIDF_KEY_PASSPHRASE="your passphrase"
-
-# Start the local web viewer (new/converted/locked files save to ~/Documents/AIDF)
-aidf serve --port 8765
-
-# Generate or verify the flagship demo document
-aidf demo
-aidf verify examples/atlas_report_2026.aidf.pdf
-
-# Inspect edit history & time-travel
-aidf ledger examples/atlas_report_2026.aidf.pdf
-aidf checkout examples/atlas_report_2026.aidf.pdf --block 0
-
-# Convert a regular PDF/Markdown/Typst/HTML/TXT file without altering PDF artwork
-aidf convert path/to/file.pdf -o out.aidf.pdf
-
-# Lock & unlock with AES-256-GCM + ML-KEM-768
-aidf lock out.aidf.pdf -o locked.aidf.pdf --pq-key --passphrase "your passphrase"
-aidf unlock locked.aidf.pdf -o unlocked.aidf.pdf --passphrase "your passphrase"
-
-# Batch convert/verify/lock across folders or synced cloud drives
-aidf batch convert ~/Dropbox/Contracts -o ~/Documents/AIDF/Contracts --no-train --workers 4
-aidf batch verify ~/Documents/AIDF/Contracts
-aidf batch convert ~/Library/CloudStorage/Box-Box/Inbox -o ~/Documents/AIDF/Smart --watch
-
-# Run the policy-enforcing MCP server
-aidf mcp --docs-dir ~/Documents/AIDF
+aidf verify examples/atlas_report_2026.aidf.pdf          # Check locks, history & math
+aidf convert my_file.pdf -o smart_copy.aidf.pdf          # Add smart layers (keeps original pages)
+aidf lock smart_copy.aidf.pdf -o locked.aidf.pdf --pq-key --passphrase "your passphrase"
+aidf batch convert ~/Dropbox/Contracts -o ~/Documents/AIDF/Contracts --no-train
+aidf keygen --label "My Org" --passphrase "strong passphrase"
+aidf providers                                           # Check installed security backends
+aidf mcp --docs-dir ~/Documents/AIDF                     # Connect an AI tool via MCP
 ```
 
-## Verification Suites
+---
+
+## Want the Technical Details?
+
+We keep the main page easy to read and put the deep specs in separate Markdown guides:
+
+- **[Plain-English Glossary](docs/GLOSSARY.md)** — What terms like *quantum-safe*, *Merkle tree*, *Passkey PRF*, *MCP*, and *C2PA* actually mean.
+- **[Technical Deep Dive](docs/TECH_DEEP_DIVE.md)** — How the PDF container, embedded layers, signatures, encryption, search engine, and SDKs work under the hood.
+- **[Enterprise, Batch & Cloud Guide](docs/ENTERPRISE.md)** — Batch processing on Box/Dropbox/Google Drive, persistent org keys, KMS/HSM providers, and FIPS options.
+- **[Formal Specification](docs/SPEC.md)** — Draft AIDF container and layer specification.
+- **[Authoring Guide](docs/AUTHORING_GUIDE.md)** — How humans and AI agents build rich AIDF documents (including Typst).
+- **[Security Policy & Honest Limits](SECURITY.md)** — What AIDF guarantees today and what still needs care.
+- **[Product Blueprint](docs/PRODUCT_BLUEPRINT.md)** — Vision and design principles.
+- **[Contributing](CONTRIBUTING.md)** & **[Changelog](CHANGELOG.md)** — How to help and what changed in each version.
+
+---
+
+## Run the Tests
 
 ```bash
 node --check viewer/app.js
@@ -84,13 +125,8 @@ python3 -m unittest discover -s tests -v
 node packages/aidf-ts/test/verify.test.ts
 ```
 
-## Documentation
+## Status & License
 
-- [Specification](docs/SPEC.md)
-- [Authoring Guide](docs/AUTHORING_GUIDE.md)
-- [Product Blueprint](docs/PRODUCT_BLUEPRINT.md)
-- [Security Policy & Honest Limitations](SECURITY.md)
+AIDF **v0.3.0** is an open-source beta reference implementation. See [SECURITY.md](SECURITY.md) before using it for regulated workloads (no third-party cryptographic audit has been performed yet).
 
-## License
-
-[Apache License 2.0](LICENSE)
+Licensed under the [Apache License 2.0](LICENSE).

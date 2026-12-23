@@ -1,0 +1,21 @@
+# Changelog
+
+## v0.3.0 — 2026-12-22
+- **Real Post-Quantum Locking**: `AES-256-GCM` encryption with `PBKDF2-HMAC-SHA256` (200k), optional **NIST FIPS 203 `ML-KEM-768`** recovery keys, and optional **WebAuthn Passkey / YubiKey (`PRF` + `HKDF-SHA256`)**.
+- **Honest Lock UX**: Removed misleading `"AI Only"` / `"People Only"` labels; clearly separates **Entire file (Recommended)** from **Smart data only (AI policy lock)**.
+- **Non-Destructive Regular PDF Support**: Regular PDFs open natively with zero templates; wrapped PDFs record `original_pdf_prefix_len` and `original_pdf_sha256` so edits, additions, deletions, table-cell edits, and policy toggles preserve the exact original PDF byte prefix.
+- **Upgraded Edit & AI Rules Tabs**: Added node add/delete, table-cell editing, full section picker, **Smart Layer edits only** banner on wrapped PDFs, and split AI Rules into **Enforced by AIDF tools** vs **Preference flags (Advisory)** with direct encryption link.
+- **Dynamic Ask Suggestions**: Replaced hardcoded demo query chips with suggestions generated from the open document's own headings, labels, and safety warnings (skipping duplicates and raw LaTeX).
+- **Collapsible Right Panel**: Toggle button + `Cmd/Ctrl + \` shortcut so PDFs can expand to full window width.
+- **Save As & Clean Library Storage**: Added **Save** (`showSaveFilePicker` + download fallback), moved default saved library out of `examples/` to `~/Documents/AIDF` (configurable via `--docs-dir`), added **Reveal** in Finder.
+- **Batch Processing**: Added `aidf batch` CLI (`convert`, `verify`, `lock`, `report`, `--watch`, SHA-256 resume, OCR detection, CSV/JSONL manifests) + **Batch** modal in the web viewer for local and synced Box/Dropbox/Google Drive folders.
+- **Persistent Signing Keys & Enterprise Key Providers**: Added `aidf keygen`, `AIDF_KEY_FILE` support, `aidf/key_providers.py` (local, OpenSSL 3.5 ML-KEM-768, AWS KMS, GCP KMS, Azure Key Vault, HashiCorp Vault), `aidf providers`, and `pyproject.toml` optional extras.
+- **Release & Security Hardening**: Added `pyproject.toml`, `.gitignore`, `SECURITY.md`, GitHub Actions CI, `CONTRIBUTING.md`, plain-English docs (`GLOSSARY.md`, `TECH_DEEP_DIVE.md`, `ENTERPRISE.md`), localhost `Host`/`Origin` CSRF checks, 100 MB POST limit, security response headers, and `/api/health`.
+
+## v0.2.0
+- Added pure-Python and pure-TS **NIST FIPS 205 `SLH-DSA-SHA2-128f`** post-quantum hybrid signatures.
+- Added blockchain-style append-only edit ledger (`aidf/ledger.json`) with time-travel checkout.
+- Added PDF/A-4f XMP metadata/validator, C2PA v2.1 bridge, policy-enforcing stdio MCP server, and `@aidf/core` TypeScript SDK.
+
+## v0.1.0
+- Initial formal specification, Draft 2020-12 JSON schemas, zero-dependency hybrid PDF `/AF` engine, ECDSA P-256 signatures, Merkle tree, computable claims, prompt-injection scanner, zero-leakage redaction, CLI, and web viewer.

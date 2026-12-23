@@ -1,21 +1,24 @@
 # Security Policy & Cryptographic Model
 
-## What AIDF guarantees
-- **Integrity & Authenticity**: Hybrid signatures combining classical `ECDSA-P256-SHA256` and post-quantum **NIST FIPS 205 `SLH-DSA-SHA2-128f`**, cross-verified against OpenSSL 3.5 (Node.js 24).
-- **Tamper-evident History**: Append-only SHA-256 hash-chained ledger (`aidf/ledger.json`) with per-block PQ-hybrid signatures.
-- **Confidentiality (when Locked)**: Real `AES-256-GCM` encryption with keys derived via:
-  - `PBKDF2-HMAC-SHA256` (200,000 iterations) from a user passphrase,
-  - optional **NIST FIPS 203 `ML-KEM-768`** post-quantum key encapsulation (requires Node.js 24+ / OpenSSL 3.5), and/or
-  - optional **WebAuthn Passkey / YubiKey (`PRF` + `HKDF-SHA256`)** hardware key wrapping.
-- **Local Web Viewer Hardening**:
-  - Binds exclusively to `127.0.0.1` (localhost).
-  - Rejects cross-origin `POST` requests (`Origin` / `Host` validation) to prevent drive-by CSRF from other browser tabs.
-  - Enforces a 100 MB request-size cap (`413 Payload Too Large`) and path-traversal checks.
-  - Emits `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `X-Frame-Options: SAMEORIGIN`.
+Plain-English guide to what AIDF protects today — and what it does **not** claim to protect. For technical definitions, see [docs/GLOSSARY.md](docs/GLOSSARY.md) and [docs/TECH_DEEP_DIVE.md](docs/TECH_DEEP_DIVE.md).
 
-## Honest limitations (please read before production use)
-1. **Policy flags are not DRM**: Only `allow_read`, `allow_rag_index`, `allow_edit`, `allow_summarize`, and `allow_extract` are enforced inside AIDF's MCP server and SDK. Flags like `allow_train` and `allow_external_egress` are advisory metadata for compliant tools; use **Lock (encryption)** for real confidentiality.
-2. **"Smart data only" lock mode**: Encrypts AI layers while leaving visual pages readable. It does **not** stop OCR, screenshots, or copy-paste.
-3. **Ephemeral demo signing keys**: Unless callers supply persistent keypairs, newly generated documents use fresh ephemeral keypairs rather than a hardware-backed CA/PKI identity.
-4. **External audit**: This reference implementation has **not** yet undergone an independent third-party cryptographic security audit.
-5. **Personal documents**: Do not commit personal PDFs or `.pqkey.json` recovery keys to source control.
+## What AIDF protects
+- **Tamper detection & signer checks**: Dual signatures combining standard `ECDSA-P256-SHA256` and post-quantum **NIST FIPS 205 `SLH-DSA-SHA2-128f`**, cross-verified against OpenSSL 3.5 (Node.js 24).
+- **Tamper-evident edit history**: SHA-256 hash-chained ledger (`aidf/ledger.json`) with a dual signature on every edit block.
+- **Real confidentiality (when Locked)**: `AES-256-GCM` encryption with keys derived via:
+  - `PBKDF2-HMAC-SHA256` (200,000 iterations) from a passphrase,
+  - optional **NIST FIPS 203 `ML-KEM-768`** post-quantum recovery key (Node.js 24+ / OpenSSL 3.5), and/or
+  - optional **WebAuthn Passkey / YubiKey (`PRF` + `HKDF-SHA256`)** hardware key wrapping.
+- **Persistent local signing keys**: `aidf keygen` writes `0600` key files, optionally passphrase-encrypted with `AES-256-GCM`.
+- **Hardened local web viewer**:
+  - Listens only on `127.0.0.1` (your computer).
+  - Blocks cross-origin `POST` requests (`Origin` / `Host` checks, including IPv6 `[::1]`).
+  - Caps request bodies at 100 MB (`413 Payload Too Large`) and blocks path traversal.
+  - Sends `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `X-Frame-Options: SAMEORIGIN`.
+
+## Honest limits (please read before production use)
+1. **Policy switches are not magic locks**: Only `allow_read`, `allow_rag_index`, `allow_edit`, `allow_summarize`, and `allow_extract` are enforced inside AIDF's MCP server and SDK. Flags like `allow_train` ("do not train") and `allow_external_egress` ("keep local") are polite metadata tags for compliant tools — **lock (encrypt) the file** if you need real privacy.
+2. **"Smart data only" lock mode**: Encrypts AI layers while leaving visual pages readable. It does **not** stop screenshots, OCR, or copy-paste.
+3. **Key custody**: Without `aidf keygen` / `AIDF_KEY_FILE`, demo commands create throwaway keys. For regulated enterprises, plug in hardware KMS/HSM custody (see [docs/ENTERPRISE.md](docs/ENTERPRISE.md)).
+4. **No third-party audit yet**: This v0.3.0 beta reference implementation has **not** had an independent external cryptographic audit yet.
+5. **Keep secrets out of Git**: Never commit personal PDFs, `library/`, signing keys, or `*.pqkey.json` recovery keys.
