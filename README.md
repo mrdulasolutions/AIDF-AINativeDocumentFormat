@@ -74,30 +74,49 @@ Regular PDFs were built in the 1990s to look like printed paper. Today, that cau
 
 ## Try It in 3 Simple Steps
 
-You need **Python 3.9+** (and **Node.js 24+** if you want quantum-safe recovery keys or the TypeScript SDK tests).
+You need **Python 3.9+** — no extra packages required. (Node.js **24+** is optional for quantum-safe `ML-KEM-768` recovery keys and TypeScript SDK tests.)
+
+**Step 1 — Download this project**
 
 ```bash
-# 1. Install
-pip install -e .
-
-# 2. Start the viewer in your browser
-aidf serve --port 8765
+git clone https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat.git
+cd AIDF-AINativeDocumentFormat
 ```
 
-3. Open **http://127.0.0.1:8765** in your browser. Drag in any PDF — or click **+ New** to build one with your AI.
+**Step 2 — Start the viewer**
+
+```bash
+python3 -m aidf.cli serve --port 8765
+```
+
+*(On Windows, use `py -m aidf.cli serve --port 8765`.)*
+
+**Step 3 — Open it in your browser**
+
+Go to **http://127.0.0.1:8765**. Drag in any PDF — or click **+ New** to build one with your AI.
 
 New, converted, and locked files save cleanly to `~/Documents/AIDF` (never silently mixed into `examples/`). You can also click **Save** anytime to save a copy wherever you choose.
 
-### Handy Commands
+### Optional: Install the short `aidf` command
+
+If you want to type `aidf` instead of `python3 -m aidf.cli`, run this inside the cloned folder:
 
 ```bash
-aidf verify examples/atlas_report_2026.aidf.pdf          # Check locks, history & math
-aidf convert my_file.pdf -o smart_copy.aidf.pdf          # Add smart layers (keeps original pages)
-aidf lock smart_copy.aidf.pdf -o locked.aidf.pdf --pq-key --passphrase "your passphrase"
-aidf batch convert ~/Dropbox/Contracts -o ~/Documents/AIDF/Contracts --no-train
-aidf keygen --label "My Org" --passphrase "strong passphrase"
-aidf providers                                           # Check installed security backends
-aidf mcp --docs-dir ~/Documents/AIDF                     # Connect an AI tool via MCP
+python3 -m pip install -e .
+```
+
+### Handy Commands
+
+*(Replace `python3 -m aidf.cli` with `aidf` if you ran the optional install above.)*
+
+```bash
+python3 -m aidf.cli verify examples/atlas_report_2026.aidf.pdf          # Check locks, history & math
+python3 -m aidf.cli convert my_file.pdf -o smart_copy.aidf.pdf          # Add smart layers (keeps original pages)
+python3 -m aidf.cli lock smart_copy.aidf.pdf -o locked.aidf.pdf --pq-key --passphrase "your passphrase"
+python3 -m aidf.cli batch convert ~/Dropbox/Contracts -o ~/Documents/AIDF/Contracts --no-train
+python3 -m aidf.cli keygen --label "My Org" --passphrase "strong passphrase"
+python3 -m aidf.cli providers                                           # Check installed security backends
+python3 -m aidf.cli mcp --docs-dir ~/Documents/AIDF                     # Connect an AI tool via MCP
 ```
 
 ---
