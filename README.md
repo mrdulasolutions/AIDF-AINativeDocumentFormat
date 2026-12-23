@@ -1,3 +1,5 @@
+![AIDF — Smart PDFs for People & AI](docs/assets/github-social-preview.png)
+
 # AIDF — Smart Documents That Work for People and AI
 
 [![CI](https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat/actions/workflows/ci.yml/badge.svg)](https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat/actions/workflows/ci.yml)
