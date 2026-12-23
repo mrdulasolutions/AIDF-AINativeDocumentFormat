@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# Local user documents & batch artifacts
+library/
+_aidf_out/
+*.pqkey.json
+.aidf-batch-state.json
+batch_report.csv
+batch_report.jsonl
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Node
+node_modules/

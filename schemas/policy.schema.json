@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aidf.dev/schemas/0.1/policy.schema.json",
+  "title": "AIDF Agent Permissions & Security Policy Layer",
+  "type": "object",
+  "required": ["aidf_version", "capabilities", "obligations", "trust_model", "security_scan"],
+  "properties": {
+    "aidf_version": { "type": "string" },
+    "capabilities": {
+      "type": "object",
+      "properties": {
+        "allow_read": { "type": "boolean" },
+        "allow_summarize": { "type": "boolean" },
+        "allow_extract": { "type": "boolean" },
+        "allow_rag_index": { "type": "boolean" },
+        "allow_train": { "type": "boolean" },
+        "allow_tool_trigger": { "type": "boolean" },
+        "allow_external_egress": { "type": "boolean" }
+      }
+    },
+    "obligations": {
+      "type": "object",
+      "properties": {
+        "require_citation": { "type": "boolean" },
+        "respect_trust_zones": { "type": "boolean" },
+        "treat_body_as_untrusted_data": { "type": "boolean" },
+        "redact_tags_for_external": { "type": "array", "items": { "type": "string" } },
+        "retention_days": { "type": ["integer", "null"] }
+      }
+    },
+    "trust_model": {
+      "type": "object",
+      "properties": {
+        "default_node_zone": { "type": "string" },
+        "zone_policy": { "type": "object" }
+      }
+    },
+    "redaction_rules": { "type": "object" },
+    "security_scan": {
+      "type": "object",
+      "required": ["risk_score", "disposition", "findings"],
+      "properties": {
+        "risk_score": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "disposition": { "type": "string", "enum": ["clean", "review", "quarantine"] },
+        "scanner": { "type": "string" },
+        "findings": { "type": "array", "items": { "type": "object" } }
+      }
+    }
+  }
+}

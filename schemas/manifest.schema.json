@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aidf.dev/schemas/0.1/manifest.schema.json",
+  "title": "AIDF Manifest Layer",
+  "type": "object",
+  "required": ["aidf_version", "doc_id", "title", "created_at", "conformance", "pages", "layers"],
+  "properties": {
+    "aidf_version": { "type": "string", "const": "0.1.0" },
+    "doc_id": { "type": "string", "pattern": "^urn:aidf:sha256:[a-f0-9]{64}$" },
+    "title": { "type": "string", "minLength": 1 },
+    "subtitle": { "type": "string" },
+    "authors": { "type": "array", "items": { "type": "string" } },
+    "language": { "type": "string", "default": "en" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "generator": { "type": "string" },
+    "conformance": { "type": "string", "enum": ["AIDF-Core", "AIDF-Verified", "AIDF-Full"] },
+    "parent_doc_id": { "type": ["string", "null"] },
+    "sensitivity_tags": { "type": "array", "items": { "type": "string" } },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["index", "width", "height", "unit"],
+        "properties": {
+          "index": { "type": "integer", "minimum": 0 },
+          "width": { "type": "number", "exclusiveMinimum": 0 },
+          "height": { "type": "number", "exclusiveMinimum": 0 },
+          "unit": { "type": "string", "const": "pt" },
+          "label": { "type": "string" }
+        }
+      }
+    },
+    "layers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["path", "relationship", "sha256", "size_bytes", "immutable"],
+        "properties": {
+          "path": { "type": "string" },
+          "relationship": { "type": "string", "enum": ["Data", "Supplement", "Source", "Alternative"] },
+          "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "size_bytes": { "type": "integer", "minimum": 0 },
+          "immutable": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

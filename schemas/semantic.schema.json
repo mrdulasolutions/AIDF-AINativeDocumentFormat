@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aidf.dev/schemas/0.1/semantic.schema.json",
+  "title": "AIDF Semantic AST Layer",
+  "type": "object",
+  "required": ["aidf_version", "root_id", "reading_order", "nodes"],
+  "properties": {
+    "aidf_version": { "type": "string" },
+    "root_id": { "type": "string" },
+    "reading_order": { "type": "array", "items": { "type": "string" } },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "type", "order", "page", "bbox", "trust_zone", "text"],
+        "properties": {
+          "id": { "type": "string" },
+          "parent_id": { "type": ["string", "null"] },
+          "children": { "type": "array", "items": { "type": "string" } },
+          "type": {
+            "type": "string",
+            "enum": [
+              "document", "section", "heading", "paragraph", "list", "list_item",
+              "table", "figure", "formula", "callout", "code", "footnote",
+              "signature_block", "header", "footer"
+            ]
+          },
+          "level": { "type": "integer", "minimum": 1, "maximum": 6 },
+          "order": { "type": "integer", "minimum": 0 },
+          "page": { "type": "integer", "minimum": 0 },
+          "bbox": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "trust_zone": {
+            "type": "string",
+            "enum": ["TRUSTED_AUTHORED", "UNTRUSTED_DATA", "QUOTED_EXTERNAL", "QUARANTINED"]
+          },
+          "sensitivity": { "type": "array", "items": { "type": "string" } },
+          "text": { "type": "string" },
+          "redacted": { "type": "boolean" },
+          "table": {
+            "type": "object",
+            "properties": {
+              "caption": { "type": "string" },
+              "columns": { "type": "array", "items": { "type": "object" } },
+              "rows": { "type": "array", "items": { "type": "object" } },
+              "summary_row": { "type": "object" }
+            }
+          },
+          "figure": {
+            "type": "object",
+            "properties": {
+              "caption": { "type": "string" },
+              "alt_text": { "type": "string" },
+              "chart_type": { "type": "string" },
+              "series": { "type": "array", "items": { "type": "object" } }
+            }
+          },
+          "formula": {
+            "type": "object",
+            "properties": {
+              "latex": { "type": "string" },
+              "text_fallback": { "type": "string" },
+              "variables": { "type": "object" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

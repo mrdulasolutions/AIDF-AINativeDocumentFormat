@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aidf.dev/schemas/0.1/provenance.schema.json",
+  "title": "AIDF Provenance & Cryptographic Signatures Layer",
+  "type": "object",
+  "required": ["aidf_version", "hash_algorithm", "merkle_root", "leaves", "signature"],
+  "properties": {
+    "aidf_version": { "type": "string" },
+    "doc_id": { "type": "string" },
+    "hash_algorithm": { "type": "string", "const": "SHA-256" },
+    "merkle_root": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "signed_payload": { "type": "string" },
+    "leaves": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "id", "hash", "index"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["node", "layer"] },
+          "id": { "type": "string" },
+          "hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "bbox_hash": { "type": "string" },
+          "index": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "required": ["algorithm", "format", "value_hex", "public_key_jwk", "signer", "trust_tier", "signed_at"],
+      "properties": {
+        "algorithm": { "type": "string", "const": "ECDSA-P256-SHA256" },
+        "format": { "type": "string", "const": "ieee-p1363-raw-hex" },
+        "value_hex": { "type": "string", "pattern": "^[a-f0-9]{128}$" },
+        "public_key_jwk": { "type": "object" },
+        "signer": { "type": "string" },
+        "trust_tier": { "type": "string", "enum": ["unsigned", "self-signed-verified", "ca-verified"] },
+        "signed_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "sources": { "type": "array", "items": { "type": "object" } },
+    "redaction_history": { "type": "array", "items": { "type": "object" } }
+  }
+}

@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aidf"
+version = "0.3.0"
+description = "AI-Native Document Format — hybrid PDF/A-4f container with post-quantum signatures, encryption, edit ledger, batch CLI, MCP server, and web viewer."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.9"
+keywords = ["pdf", "ai", "post-quantum", "slh-dsa", "ml-kem", "mcp", "c2pa", "pdfa-4f", "document-security"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Security :: Cryptography",
+  "Topic :: Text Processing :: Markup",
+]
+dependencies = []
+
+[project.optional-dependencies]
+enterprise = ["cryptography>=42.0"]
+aws = ["boto3>=1.34"]
+gcp = ["google-cloud-kms>=2.21"]
+azure = ["azure-keyvault-keys>=4.9", "azure-identity>=1.16"]
+vault = ["hvac>=2.1"]
+oqs = ["liboqs-python>=0.10"]
+all-enterprise = [
+  "cryptography>=42.0",
+  "boto3>=1.34",
+  "google-cloud-kms>=2.21",
+  "azure-keyvault-keys>=4.9",
+  "azure-identity>=1.16",
+  "hvac>=2.1",
+]
+
+[project.scripts]
+aidf = "aidf.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["aidf*"]

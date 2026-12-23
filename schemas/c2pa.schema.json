@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aidf.dev/schemas/0.2/c2pa.schema.json",
+  "title": "AIDF C2PA Content Credentials Bridge Layer",
+  "type": "object",
+  "required": ["manifest_version", "claim_generator", "title", "assertions", "signature_info"],
+  "properties": {
+    "manifest_version": { "type": "string" },
+    "instance_id": { "type": "string" },
+    "claim_generator": { "type": "string" },
+    "title": { "type": "string" },
+    "format": { "type": "string", "const": "application/pdf" },
+    "assertions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["label", "data"],
+        "properties": {
+          "label": { "type": "string" },
+          "data": { "type": "object" }
+        }
+      }
+    },
+    "signature_info": { "type": "object" }
+  }
+}

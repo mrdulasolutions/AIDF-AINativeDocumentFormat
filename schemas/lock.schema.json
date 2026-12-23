@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aidf.dev/schemas/0.3/lock.schema.json",
+  "title": "AIDF Post-Quantum Encryption & Access Lock Layer",
+  "type": "object",
+  "required": ["aidf_version", "locked", "mode", "cipher", "scheme", "wrapped_keys", "encrypted_layers", "locked_by", "locked_at"],
+  "properties": {
+    "aidf_version": { "type": "string" },
+    "locked": { "type": "boolean" },
+    "mode": { "type": "string", "enum": ["human_and_ai", "ai_only", "human_only"] },
+    "cipher": { "type": "string", "const": "AES-256-GCM" },
+    "scheme": { "type": "string" },
+    "locked_by": { "type": "string" },
+    "locked_at": { "type": "string", "format": "date-time" },
+    "hint": { "type": "string" },
+    "kdf": { "type": "object" },
+    "wrapped_keys": { "type": "object" },
+    "encrypted_layers": { "type": "object" },
+    "seal_signature": { "type": "object" }
+  }
+}

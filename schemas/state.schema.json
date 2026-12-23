@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aidf.dev/schemas/0.1/state.schema.json",
+  "title": "AIDF Living State & Memory Layer",
+  "type": "object",
+  "required": ["aidf_version", "doc_id", "revision", "head_event_hash", "events"],
+  "properties": {
+    "aidf_version": { "type": "string" },
+    "doc_id": { "type": "string" },
+    "revision": { "type": "integer", "minimum": 1 },
+    "head_event_hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["event_id", "prev_event_hash", "event_hash", "timestamp", "author", "kind", "payload"],
+        "properties": {
+          "event_id": { "type": "string" },
+          "parent_event_id": { "type": ["string", "null"] },
+          "prev_event_hash": { "type": "string" },
+          "event_hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "author": { "type": "string" },
+          "kind": {
+            "type": "string",
+            "enum": ["genesis", "annotation", "note", "qa_turn", "revision_diff", "approval", "redaction_notice"]
+          },
+          "node_id": { "type": ["string", "null"] },
+          "page": { "type": ["integer", "null"] },
+          "bbox": { "type": ["array", "null"] },
+          "payload": { "type": "object" }
+        }
+      }
+    }
+  }
+}

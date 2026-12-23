@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIDF — Smart Documents</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Editorial Top Navigation -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand" aria-label="AIDF Smart Documents">
+        <svg class="brand-logo" width="28" height="28" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <!-- Crisp folded document sheet in deep ink -->
+          <path d="M7 4.5C7 3.67157 7.67157 3 8.5 3H19.5L26 9.5V27.5C26 28.3284 25.3284 29 24.5 29H8.5C7.67157 29 7 28.3284 7 27.5V4.5Z" fill="#111827"/>
+          <!-- Precision cobalt folded corner -->
+          <path d="M19.5 3L26 9.5H21C20.1716 9.5 19.5 8.82843 19.5 8V3Z" fill="#2563EB"/>
+          <!-- Inner verification prism (diamond seal + layered intelligence) -->
+          <path d="M16.5 12.25L21.5 17.25L16.5 22.25L11.5 17.25L16.5 12.25Z" stroke="#F9FAFB" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M14.2 17.25L15.85 18.9L19 15.65" stroke="#60A5FA" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+          <!-- Subtle layered-container base bar -->
+          <line x1="12" y1="25" x2="21" y2="25" stroke="#F9FAFB" stroke-opacity="0.35" stroke-width="1.4" stroke-linecap="round"/>
+        </svg>
+        <div class="brand-text">
+          <span class="brand-name">AIDF</span>
+          <span class="brand-sep" aria-hidden="true"></span>
+          <span class="brand-sub" id="docSubtitleBar">Smart Documents</span>
+        </div>
+      </div>
+
+      <span class="topbar-divider" aria-hidden="true"></span>
+
+      <div class="doc-picker-wrap">
+        <select id="demoSelect" class="ctrl-select" aria-label="Choose a document">
+          <option value="">Loading…</option>
+        </select>
+        <svg class="select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 12 15 18 9"/>
+        </svg>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <button id="batchBtn" class="btn btn-ghost" type="button" title="Batch convert, verify, or lock a folder (works with Box, Dropbox, Google Drive mounts)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+        </svg>
+        <span>Batch</span>
+      </button>
+
+      <button id="lockDocBtn" class="btn btn-ghost" type="button" title="Encrypt and lock this document from people and AI">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+        </svg>
+        <span>Lock</span>
+      </button>
+
+      <label class="btn btn-ghost" for="fileInput" title="Open any PDF, Typst, Markdown, HTML, or text file">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        <span>Open</span>
+        <input id="fileInput" type="file" accept=".pdf,.typ,.md,.markdown,.html,.htm,.txt" hidden />
+      </label>
+
+      <button id="newDocBtn" class="btn btn-ink" type="button" title="Create a new Smart Document">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"/>
+          <line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+        <span>New</span>
+      </button>
+
+      <span class="topbar-divider" aria-hidden="true"></span>
+
+      <label class="mode-switch" title="Show technical details, hashes, and raw data">
+        <input type="checkbox" id="toggleTech" />
+        <span class="switch-track"><span class="switch-thumb"></span></span>
+        <span class="mode-label">Tech</span>
+      </label>
+
+      <button id="saveAsBtn" class="btn btn-outline" type="button" title="Save As / Download a copy wherever you choose">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span>Save</span>
+      </button>
+
+      <a id="openRawPdf" class="btn btn-outline btn-icon-label" target="_blank" rel="noopener" title="Open native PDF in new tab">
+        <span>PDF</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M7 17L17 7"/>
+          <polyline points="7 7 17 7 17 17"/>
+        </svg>
+      </a>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="workspace" id="dropZone">
+    <div class="drop-banner" id="dropBanner">
+      <div class="drop-card">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        <strong>Drop your file to open or convert</strong>
+        <span>Supports PDF, Typst, Markdown, HTML, and plain text.</span>
+      </div>
+    </div>
+
+    <!-- Left Side: Document Desk -->
+    <section class="pane-doc" aria-label="Document pages">
+      <div class="doc-toolbar">
+        <div class="page-controls">
+          <button id="prevPage" class="icon-nav-btn" aria-label="Previous page" title="Previous page">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <span id="pageIndicator" class="page-indicator">Page 1 of 1</span>
+          <button id="nextPage" class="icon-nav-btn" aria-label="Next page" title="Next page">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:10px">
+          <div id="viewModeSwitch" class="seg-mini hidden" role="tablist" aria-label="View mode">
+            <button type="button" class="seg-btn active" data-vmode="native">PDF</button>
+            <button type="button" class="seg-btn" data-vmode="smart">Sections</button>
+          </div>
+          <label id="overlayWrap" class="mini-check" title="Show outlines around editable sections">
+            <input type="checkbox" id="toggleOverlays" checked />
+            <span>Section outlines</span>
+          </label>
+          <button id="toggleSidebarBtn" type="button" class="icon-nav-btn" aria-label="Hide side panel" aria-expanded="true" title="Hide or show right panel (Cmd/Ctrl + \)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="2"/>
+              <line x1="15" y1="3" x2="15" y2="21"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="timeTravelBar" class="time-travel-bar hidden">
+        <span class="tt-msg">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          Viewing an older saved version (<strong id="ttLabel">Version 1</strong>)
+        </span>
+        <button id="exitTimeTravel" class="btn btn-small">Back to latest</button>
+      </div>
+
+      <div class="paper-desk" id="canvasScroll">
+        <div id="pageScaleWrap" class="page-scale-wrap">
+          <div id="pageStage" class="page-stage">
+            <div class="empty-state">Opening document…</div>
+          </div>
+        </div>
+      </div>
+      <div id="nativePdfMount" class="native-pdf-mount hidden"></div>
+
+      <div class="desk-hint">Click any section on the page to edit it, or drop a file anywhere to convert.</div>
+    </section>
+
+    <!-- Right Side: Inspector Panel -->
+    <aside class="pane-side" aria-label="Document details and tools">
+      <nav class="tabs" id="inspectorTabs" role="tablist">
+        <button class="tab active" data-tab="summary" role="tab">Summary</button>
+        <button class="tab" data-tab="ask" role="tab">Ask</button>
+        <button class="tab" data-tab="edit" role="tab">Edit</button>
+        <button class="tab" data-tab="history" role="tab">History</button>
+        <button class="tab" data-tab="rules" role="tab">AI Rules</button>
+        <button class="tab" data-tab="trust" role="tab">Trust</button>
+      </nav>
+      <div id="tabContent" class="tab-content"></div>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Create New Smart Document Modal -->
+  <div id="newDocModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="newDocHeading">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <div>
+          <h2 id="newDocHeading" class="modal-title">New Smart Document</h2>
+          <p class="modal-sub">Create it with your AI, bring a file from another tool, or write it right here.</p>
+        </div>
+        <button id="closeNewModal" class="modal-close" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="modal-tabs modal-tabs-3" role="tablist">
+        <button type="button" class="modal-tab active" data-mtab="ai">Build with my AI</button>
+        <button type="button" class="modal-tab" data-mtab="tools">Use Any Tool</button>
+        <button type="button" class="modal-tab" data-mtab="manual">Write it myself</button>
+      </div>
+
+      <!-- AI-First Blueprint Tab -->
+      <div id="mtabAi" class="form-stack">
+        <div>
+          <label class="field-label" for="aiIdea">1. Describe what you want</label>
+          <input id="aiIdea" class="edit-input" placeholder="e.g. A 2-page coffee shop launch plan with key numbers, menu table, and revenue chart" />
+        </div>
+
+        <div>
+          <label class="field-label">2. Choose a theme &amp; copy this prompt into any AI</label>
+          <div class="swatch-row" id="themeSwatches">
+            <button type="button" class="swatch active" data-theme="midnight"><span style="background:#0F172A"></span>Midnight</button>
+            <button type="button" class="swatch" data-theme="espresso"><span style="background:#2C1810"></span>Espresso</button>
+            <button type="button" class="swatch" data-theme="emerald"><span style="background:#064E3B"></span>Emerald</button>
+            <button type="button" class="swatch" data-theme="crimson"><span style="background:#450A0A"></span>Crimson</button>
+            <button type="button" class="swatch" data-theme="slate"><span style="background:#334155"></span>Slate</button>
+          </div>
+          <div class="inline-actions">
+            <button id="copyAiPromptBtn" type="button" class="btn btn-ink">Copy AI Prompt</button>
+            <button id="toggleMcpBtn" type="button" class="btn btn-outline">Connect via MCP</button>
+          </div>
+        </div>
+
+        <div id="mcpSnippetWrap" class="hidden">
+          <div class="field-head-row">
+            <span class="field-label">Paste into Claude Desktop, Cursor, or Antigravity</span>
+            <button id="copyMcpBtn" type="button" class="link-btn">Copy config</button>
+          </div>
+          <pre id="mcpConfigCode" class="tech-block" style="max-height:132px;margin:0">Loading…</pre>
+        </div>
+
+        <div>
+          <label class="field-label" for="aiJsonInput">3. Paste the JSON your AI gives back</label>
+          <textarea id="aiJsonInput" class="edit-textarea mono" style="min-height:128px;font-size:11.5px" placeholder='{ "title": "...", "theme": "espresso", "blocks": [ ... ] }'></textarea>
+        </div>
+
+        <div id="aiDocError" class="save-msg err hidden"></div>
+        <div class="modal-actions">
+          <button id="cancelNewModalAi" type="button" class="btn btn-outline">Cancel</button>
+          <button id="submitAiDoc" type="button" class="btn btn-ink">Build Smart PDF</button>
+        </div>
+      </div>
+
+      <!-- Works With Everything / Typst Tab -->
+      <div id="mtabTools" class="form-stack hidden">
+        <p class="modal-lead">
+          <strong>Design wherever you want — or let your AI do it for you.</strong> Drop any file into <strong>Open</strong>, or let your AI create and send it straight here using MCP or the CLI.
+        </p>
+
+        <div class="tool-grid">
+          <div class="tool-card featured">
+            <div class="tool-card-head">
+              <strong>Typst <span class="badge badge-info">Best for AI</span></strong>
+              <span id="typstStatusBadge" class="badge badge-muted">Checking…</span>
+            </div>
+            <p>Modern, fast document maker that AI writes far more cleanly than LaTeX. Drop your <code>.typ</code> or <code>.pdf</code> here — or tell your AI to write and send it straight in via MCP.</p>
+            <div class="inline-actions" style="margin-top:8px">
+              <button id="copyTypstPromptBtn" type="button" class="btn btn-ink btn-sm">Copy Typst AI Prompt</button>
+              <code class="install-pill">brew install typst</code>
+            </div>
+          </div>
+
+          <div class="tool-card">
+            <strong>Canva &amp; Figma</strong>
+            <p>Design posters or decks visually. Export as PDF and drop it here — or hand the PDF path to your AI to wrap and send straight in with your layout untouched.</p>
+          </div>
+
+          <div class="tool-card">
+            <strong>Google Docs, Word &amp; Notion</strong>
+            <p>Write normally with your team. Save as PDF and drop it in — or ask your AI to turn your draft straight into a Smart PDF with locks and history.</p>
+          </div>
+
+          <div class="tool-card">
+            <strong>LaTeX, HTML &amp; Markdown</strong>
+            <p>Have your AI write clean HTML, LaTeX, or Markdown. Drop <code>.md</code>, <code>.html</code>, or PDFs here — or send them straight through MCP or the CLI.</p>
+          </div>
+
+          <div class="tool-card">
+            <strong>Any App with “Save as PDF”</strong>
+            <p>If it can export or print to PDF, it works here. Drop the file in — or tell your AI to wrap it with locks, offline search, safety checks, and history.</p>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button id="cancelNewModalTools" type="button" class="btn btn-outline">Close</button>
+        </div>
+      </div>
+
+      <!-- Simple Manual Tab -->
+      <div id="mtabManual" class="form-stack hidden">
+        <div class="form-grid">
+          <div>
+            <label class="field-label" for="newTitle">Document title</label>
+            <input id="newTitle" class="edit-input" placeholder="e.g. Family Trip Plan 2027" />
+          </div>
+          <div>
+            <label class="field-label" for="newAuthor">Your name (or AI helper)</label>
+            <input id="newAuthor" class="edit-input" value="Me" placeholder="e.g. Alex" />
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="newBody">Content</label>
+          <textarea id="newBody" class="edit-textarea" style="min-height:175px" placeholder="Write normally, or use simple extras like:&#10;## Section Title&#10;- Bullet point&#10;> Highlight note"></textarea>
+        </div>
+        <div id="newDocError" class="save-msg err hidden"></div>
+        <div class="modal-actions">
+          <button id="cancelNewModal" type="button" class="btn btn-outline">Cancel</button>
+          <button id="submitNewDoc" type="button" class="btn btn-ink">Create Smart Document</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Convert Regular PDF Modal -->
+  <div id="convertModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="convertHeading">
+    <div class="modal-card modal-narrow">
+      <div class="modal-head">
+        <div>
+          <h2 id="convertHeading" class="modal-title">Make this a Smart Document?</h2>
+          <p class="modal-sub" id="convertSub">This file does not have built-in locks, search, or edit history yet.</p>
+        </div>
+        <button id="closeConvertModal" class="modal-close" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="form-stack">
+        <div>
+          <label class="field-label" for="convertTitle">Title</label>
+          <input id="convertTitle" class="edit-input" placeholder="Document title" />
+        </div>
+        <label class="mini-check" style="color:var(--text-2);font-weight:500">
+          <input type="checkbox" id="preserveLayoutChk" checked />
+          <span>Keep original PDF design untouched (best for Canva / Figma / Docs)</span>
+        </label>
+        <div class="convert-benefits">
+          <div><span class="check-inline"></span> Opens normally in any PDF reader</div>
+          <div><span class="check-inline"></span> Adds future-proof digital locks &amp; safety checks</div>
+          <div><span class="check-inline"></span> Makes it searchable offline &amp; editable with history</div>
+        </div>
+        <div id="convertError" class="save-msg err hidden"></div>
+        <div class="modal-actions">
+          <button id="cancelConvertModal" type="button" class="btn btn-outline">Cancel</button>
+          <button id="confirmConvertBtn" type="button" class="btn btn-ink">Convert &amp; Open</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lock / Encrypt Document Modal -->
+  <div id="lockModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="lockHeading">
+    <div class="modal-card modal-narrow">
+      <div class="modal-head">
+        <div>
+          <h2 id="lockHeading" class="modal-title">Lock this document</h2>
+          <p class="modal-sub">Encrypts the file with AES-256-GCM. Nobody can read it without a key.</p>
+        </div>
+        <button id="closeLockModal" class="modal-close" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="form-stack">
+        <div>
+          <label class="field-label">What should be locked?</label>
+          <div class="lock-modes" id="lockModeGroup">
+            <button type="button" class="lock-mode active" data-lmode="human_and_ai">
+              <strong>Entire file (Recommended)</strong>
+              <span>Encrypts every page and all smart data. Nobody — person or AI — can read it without a key.</span>
+            </button>
+            <button type="button" class="lock-mode" data-lmode="ai_only">
+              <strong>Smart data only (AI policy lock)</strong>
+              <span>Pages stay readable. Encrypts AI layers and asks compliant tools not to read it. Does not stop OCR or screenshots.</span>
+            </button>
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="lockPassphrase">Passphrase</label>
+          <input id="lockPassphrase" type="password" class="edit-input" placeholder="Choose a strong passphrase" />
+        </div>
+        <div>
+          <label class="field-label" for="lockHint">Hint (optional, visible while locked)</label>
+          <input id="lockHint" class="edit-input" placeholder="e.g. Our project launch month" />
+        </div>
+        <label class="mini-check" style="color:var(--ink-2);font-weight:500">
+          <input type="checkbox" id="lockGenPqKey" checked />
+          <span>Create a quantum-safe recovery key (<code class="mono" style="font-size:11px">ML-KEM-768</code>)</span>
+        </label>
+        <label class="mini-check" style="color:var(--ink-2);font-weight:500">
+          <input type="checkbox" id="lockUsePasskey" />
+          <span>Add a Passkey or YubiKey (<code class="mono" style="font-size:11px">WebAuthn PRF</code>)</span>
+        </label>
+        <div id="passkeyLabelWrap" class="hidden">
+          <input id="lockPasskeyLabel" class="edit-input" value="My YubiKey / Passkey" placeholder="Key label (e.g. Work YubiKey 5)" />
+        </div>
+        <div id="lockError" class="save-msg err hidden"></div>
+        <div class="modal-actions">
+          <button id="cancelLockModal" type="button" class="btn btn-outline">Cancel</button>
+          <button id="confirmLockBtn" type="button" class="btn btn-ink">Encrypt &amp; Lock Copy</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Batch Process Folder / Cloud Mounts Modal -->
+  <div id="batchModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="batchHeading">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <div>
+          <h2 id="batchHeading" class="modal-title">Batch Process Files or Folders</h2>
+          <p class="modal-sub">Convert, verify, or lock many documents at once — works with local folders, Box Drive, Dropbox, Google Drive, and OneDrive.</p>
+        </div>
+        <button id="closeBatchModal" class="modal-close" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="form-stack">
+        <div>
+          <label class="field-label">Action</label>
+          <div class="seg-tabs" id="batchActionGroup">
+            <button type="button" class="seg-tab active" data-bact="convert">Convert to Smart PDFs</button>
+            <button type="button" class="seg-tab" data-bact="verify">Verify Locks &amp; Safety</button>
+            <button type="button" class="seg-tab" data-bact="lock">Encrypt &amp; Lock</button>
+          </div>
+        </div>
+
+        <div class="batch-source-box">
+          <div class="batch-pick-row">
+            <label class="btn btn-outline" for="batchFilesInput">Pick multiple files</label>
+            <input id="batchFilesInput" type="file" multiple accept=".pdf,.typ,.md,.markdown,.html,.htm,.txt" hidden />
+            <label class="btn btn-outline" for="batchFolderInput">Pick a folder</label>
+            <input id="batchFolderInput" type="file" webkitdirectory directory multiple hidden />
+            <span id="batchSelectedCount" class="batch-count">No files selected yet</span>
+          </div>
+          <div class="batch-or">or paste a local / synced cloud folder path (best for large Box, Dropbox, or Google Drive folders)</div>
+          <input id="batchInputDir" class="edit-input mono" style="font-size:12px" placeholder="e.g. ~/Dropbox/Contracts or ~/Library/CloudStorage/Box-Box/Legal" />
+        </div>
+
+        <div>
+          <label class="field-label" for="batchOutFolder">Output folder name or path (optional)</label>
+          <input id="batchOutFolder" class="edit-input" placeholder="Auto (creates batch_timestamp folder inside your library)" />
+        </div>
+        <div style="display:flex;align-items:flex-end;gap:8px">
+          <div style="flex:1;min-width:0">
+            <label class="field-label">Default save library</label>
+            <div id="batchDocsDirLabel" class="path-chip mono" title="Saved library folder">Loading…</div>
+          </div>
+          <button id="revealLibraryBtn" type="button" class="btn btn-outline" title="Open saved library folder in Finder">Reveal</button>
+        </div>
+
+        <div id="batchConvertOpts" style="display:flex;flex-wrap:wrap;gap:14px">
+          <label class="mini-check" style="color:var(--ink-2);font-weight:500">
+            <input type="checkbox" id="batchPreserveLayout" checked />
+            <span>Keep original PDF layout untouched</span>
+          </label>
+          <label class="mini-check" style="color:var(--ink-2);font-weight:500">
+            <input type="checkbox" id="batchNoTrain" checked />
+            <span>Flag: Do not train AI (advisory)</span>
+          </label>
+          <label class="mini-check" style="color:var(--ink-2);font-weight:500">
+            <input type="checkbox" id="batchLocalOnly" />
+            <span>Flag: Keep local (advisory)</span>
+          </label>
+        </div>
+
+        <div id="batchLockOpts" class="hidden form-grid">
+          <div>
+            <label class="field-label" for="batchPassphrase">Passphrase for all locked files</label>
+            <input id="batchPassphrase" type="password" class="edit-input" placeholder="Required unless ML-KEM key checked" />
+          </div>
+          <div style="display:flex;align-items:flex-end;padding-bottom:7px">
+            <label class="mini-check" style="color:var(--ink-2);font-weight:500">
+              <input type="checkbox" id="batchPqKey" checked />
+              <span>Generate ML-KEM-768 recovery keys</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="batchError" class="save-msg err hidden"></div>
+        <div id="batchResults" class="hidden"></div>
+
+        <div class="modal-actions">
+          <button id="cancelBatchModal" type="button" class="btn btn-outline">Close</button>
+          <button id="runBatchBtn" type="button" class="btn btn-ink">Run Batch</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script id="aidf-live-report" type="application/ld+json">{}</script>
+  <script src="app.js"></script>
+</body>
+</html>

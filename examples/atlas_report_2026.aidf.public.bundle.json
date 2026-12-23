@@ -1,0 +1,16 @@
+{
+  "scheme": "hybrid-ecdsa-p256+slh-dsa-sha2-128f",
+  "ecdsa_p256_jwk": {
+    "kty": "EC",
+    "crv": "P-256",
+    "x": "LjINktnr_4YP54XTgpHQPnK3npMl4zaEtlytt-wn-Bc",
+    "y": "U62J4OEsYv1yt_BCOu_kU6C3LWFHQADzc5F2hmcnOFU",
+    "use": "sig",
+    "alg": "ES256",
+    "key_ops": [
+      "verify"
+    ]
+  },
+  "slh_dsa_sha2_128f_pk_hex": "4834422057778a9716c19d3b3c5ff70c693f39c91063f618df80607515b70468",
+  "slh_dsa_spki_der_hex": "3030300b06096086480165030403150321004834422057778a9716c19d3b3c5ff70c693f39c91063f618df80607515b70468"
+}

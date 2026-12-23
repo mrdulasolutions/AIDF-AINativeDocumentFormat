@@ -1,0 +1,1057 @@
+"""Command-line interface for AIDF v0.2 (`python3 -m aidf.cli`)."""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import functools
+import http.server
+import json
+import re
+import sys
+from pathlib import Path
+from typing import List, Optional
+
+from .batch import run_batch, watch_batch
+from .builder import create_document, export_blueprint
+from .container import (
+    add_container_node,
+    append_state_event,
+    checkout_block_semantic,
+    delete_container_node,
+    edit_container_node,
+    edit_policy_capabilities,
+    evaluate_claims,
+    load_container,
+    query_container,
+    redact_container,
+    verify_container,
+)
+from .converter import convert_bytes_to_aidf, convert_file_to_aidf
+from .demo_doc import build_demo_document
+from .locking import get_lock_info, lock_container, unlock_container
+from .mcp_server import run_stdio_server
+from .report import build_ai_report
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+EXAMPLES_DIR = ROOT_DIR / "examples"
+VIEWER_DIR = ROOT_DIR / "viewer"
+DEFAULT_DOCS_DIR = Path.home() / "Documents" / "AIDF"
+DOCS_DIR: Path = ROOT_DIR / "library"
+
+
+def _init_docs_dir(custom: Optional[str] = None) -> Path:
+    """Resolve and create the user's saved library folder (outside examples/)."""
+    global DOCS_DIR
+    candidates = [Path(custom).expanduser().resolve()] if custom else [DEFAULT_DOCS_DIR, ROOT_DIR / "library"]
+    for cand in candidates:
+        try:
+            cand.mkdir(parents=True, exist_ok=True)
+            probe = cand / ".aidf_write_probe"
+            probe.write_text("ok", encoding="utf-8")
+            probe.unlink()
+            DOCS_DIR = cand
+            return cand
+        except OSError:
+            continue
+    DOCS_DIR = ROOT_DIR / "library"
+    DOCS_DIR.mkdir(parents=True, exist_ok=True)
+    return DOCS_DIR
+
+
+def _resolve_existing_doc(fname: str) -> Optional[Path]:
+    """Look up a PDF by basename in DOCS_DIR first, then EXAMPLES_DIR."""
+    clean = Path(fname).name
+    in_docs = (DOCS_DIR / clean).resolve()
+    if in_docs.parent == DOCS_DIR.resolve() and in_docs.exists():
+        return in_docs
+    in_ex = (EXAMPLES_DIR / clean).resolve()
+    if in_ex.parent == EXAMPLES_DIR.resolve() and in_ex.exists():
+        return in_ex
+    return None
+
+
+def _cmd_demo(args: argparse.Namespace) -> int:
+    out_path = Path(args.output) if args.output else (EXAMPLES_DIR / "atlas_report_2026.aidf.pdf")
+    container, keypair = build_demo_document()
+    container.save(out_path)
+    pub_path = out_path.with_suffix(".public.bundle.json")
+    pub_path.write_text(json.dumps(keypair.public_bundle(), indent=2) + "\n", encoding="utf-8")
+
+    # Append living-state events via real PDF Incremental Updates (%%EOF)
+    append_state_event(
+        out_path,
+        author="M. Chen (CFO Review)",
+        kind="note",
+        node_id="tbl_fin_rev",
+        payload={"text": "Confirmed regional FY2026 revenue numbers match board deck v4."},
+    )
+    c = append_state_event(
+        out_path,
+        author="Atlas AI Assistant",
+        kind="qa_turn",
+        node_id="fml_rule40",
+        payload={
+            "question": "What is Atlas Horizon's FY2026 Rule of 40?",
+            "answer": "50.2 (34.2% YoY revenue growth + 16.0% operating margin), exceeding the 40.0 benchmark.",
+            "citations": ["fml_rule40", "tbl_fin_rev", "call_exec_kpi"],
+        },
+    )
+
+    print(f"Generated AIDF v0.2 PQ-Hybrid container: {out_path} ({len(c.pdf_bytes):,} bytes)")
+    print(f"  Pages: {len(c.manifest['pages'])} | PDF %%EOF revisions: {c.revisions} | Blockchain blocks: {c.ledger['height']}")
+    print(f"  Signature suite: {c.provenance['signature_scheme']}")
+    print(f"  Security scan: {c.policy['security_scan']['disposition']} (risk {c.policy['security_scan']['risk_score']}/100)")
+    print(f"  Public key bundle: {pub_path}")
+    return 0
+
+
+def _cmd_inspect(args: argparse.Namespace) -> int:
+    c = load_container(args.file)
+    m = c.manifest
+    print(f"Title:        {m['title']}")
+    print(f"Doc ID:       {m['doc_id']}")
+    print(f"Conformance:  {m['conformance']} (AIDF v{m['aidf_version']})")
+    print(f"PQ Scheme:    {m.get('signature_scheme', 'legacy')}")
+    print(f"Pages:        {len(m['pages'])} | PDF size: {len(c.pdf_bytes):,} bytes | %%EOF revisions: {c.revisions}")
+    print(f"Tags:         {m.get('sensitivity_tags') or ['none']}")
+    print("\nEmbedded /AF Layers:")
+    for _, info in m["layers"].items():
+        mut = "immutable" if info["immutable"] else "mutable/sig"
+        print(f"  - {info['path']:<24} [{info['relationship']:<10}] {info['size_bytes']:>7,} B  ({mut})  sha256:{info['sha256'][:12]}...")
+    print(f"\nAST Nodes: {len(c.semantic['nodes'])} | Claims: {len(c.claims['assertions'])} | Ledger blocks: {c.ledger['height']}")
+    print(f"C2PA Assertions: {len(c.c2pa.get('assertions', []))} | PDF/A-4f XMP: part={c.xmp.get('pdfaid:part')} conf={c.xmp.get('pdfaid:conformance')}")
+    return 0
+
+
+def _cmd_verify(args: argparse.Namespace) -> int:
+    c = load_container(args.file)
+    report = verify_container(c)
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return 0 if report["valid"] else 1
+
+    print(f"Overall Valid:       {'PASS' if report['valid'] else 'FAIL'}")
+    print(f"  Manifest Hashes:   {'PASS' if report['manifest_hashes_ok'] else 'FAIL'}")
+    print(f"  Merkle Root:       {'PASS' if report['merkle_ok'] else 'FAIL'} ({report['merkle_root_actual'][:16]}...)")
+    print(f"  ECDSA P-256 Sig:   {'PASS' if report['ecdsa_ok'] else 'FAIL'}")
+    print(f"  PQ SLH-DSA-128f:   {'PASS' if report['pq_ok'] else 'FAIL'} (NIST FIPS 205)")
+    print(f"  Blockchain Ledger: {'PASS' if report['ledger_ok'] else 'FAIL'} ({report['ledger']['height']} block(s), all PQ-signed)")
+    print(f"  State Hash Chain:  {'PASS' if report['state_chain_ok'] else 'FAIL'} ({report['pdf_revisions']} PDF revision(s))")
+    print(f"  PDF/A-4f Ready:    {'PASS' if report['pdfa4f']['ready'] else 'FAIL'} ({report['pdfa4f']['passed']} pass, {report['pdfa4f']['warnings']} advisory)")
+    clm = report["claims"]
+    print(f"  Computable Claims: {clm['passed']}/{clm['total']} PASS, {clm['failed']} FAIL, {clm['skipped']} SKIPPED")
+    scan = report["security_scan"]
+    print(f"  Security Scan:     {scan.get('disposition', 'unknown').upper()} (risk {scan.get('risk_score', 0)}/100)")
+    return 0 if report["valid"] else 1
+
+
+def _cmd_claims(args: argparse.Namespace) -> int:
+    c = load_container(args.file)
+    rep = evaluate_claims(c.semantic, c.claims)
+    for r in rep["results"]:
+        print(f"[{r['status']:<7}] {r['id']}: {r['description']}")
+        print(f"          {r['detail']}  (evidence: {', '.join(r['evidence_nodes'])})")
+    return 0 if rep["all_passed"] else 1
+
+
+def _cmd_query(args: argparse.Namespace) -> int:
+    c = load_container(args.file)
+    hits = query_container(c, args.query, top_k=args.top_k)
+    for i, h in enumerate(hits, 1):
+        print(f"{i}. score={h['score']:.4f} (bm25={h['bm25']:.2f}, vec={h['vector_sim']:.2f}) | p.{h['page'] + 1} | node={','.join(h['node_ids'])} | zone={h['trust_zone']}")
+        print(f"   {h['text'][:200]}")
+    return 0
+
+
+def _cmd_edit(args: argparse.Namespace) -> int:
+    c = load_container(args.file)
+    updated = edit_container_node(
+        c,
+        node_id=args.node,
+        updates={"text": args.text},
+        actor_name=args.actor,
+        actor_kind=args.kind,
+        actor_model=args.model,
+        reason=args.reason,
+    )
+    out = Path(args.output) if args.output else Path(args.file)
+    updated.save(out)
+    blk = updated.ledger["blocks"][-1]
+    print(f"Committed block #{blk['index']} to {out} (hash={blk['block_hash'][:16]}..., actor={blk['actor']['name']} [{blk['actor']['kind']}])")
+    return 0
+
+
+def _cmd_ledger(args: argparse.Namespace) -> int:
+    c = load_container(args.file)
+    for b in c.ledger["blocks"]:
+        kind = b["actor"]["kind"]
+        model = f" ({b['actor']['model']})" if b["actor"].get("model") else ""
+        print(f"Block #{b['index']} | {b['action']} | {b['actor']['name']} [{kind}]{model}")
+        print(f"  hash: {b['block_hash'][:18]}...  prev: {b['prev_hash'][:18]}...  ts: {b['timestamp']}")
+        print(f"  reason: {b['reason']}")
+        for op in b["ops"]:
+            print(f"    - {op['op']} {op['target']}{op['path']}")
+    return 0
+
+
+def _cmd_checkout(args: argparse.Namespace) -> int:
+    c = load_container(args.file)
+    sem = checkout_block_semantic(c, args.block)
+    if args.node:
+        node = next((n for n in sem["nodes"] if n["id"] == args.node), None)
+        print(json.dumps(node, indent=2))
+    else:
+        print(f"Reconstructed semantic AST at block #{args.block} ({len(sem['nodes'])} nodes)")
+    return 0
+
+
+def _cmd_standards(args: argparse.Namespace) -> int:
+    c = load_container(args.file)
+    rep = verify_container(c)["pdfa4f"]
+    print(f"Profile: {rep['profile']} | Ready: {'YES' if rep['ready'] else 'NO'}")
+    for chk in rep["checks"]:
+        print(f"  [{chk['status']:<4}] {chk['id']:<22} {chk['detail']}")
+    return 0 if rep["ready"] else 1
+
+
+def _cmd_c2pa(args: argparse.Namespace) -> int:
+    c = load_container(args.file)
+    print(json.dumps(c.c2pa, indent=2))
+    return 0
+
+
+def _safe_aidf_filename(raw_name: str, fallback: str = "smart_document") -> str:
+    stem = Path(raw_name).stem or fallback
+    if stem.endswith(".aidf"):
+        stem = stem[:-5]
+    slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", stem).strip("_").lower() or fallback
+    return f"{slug}.aidf.pdf"
+
+
+def _cmd_create(args: argparse.Namespace) -> int:
+    if args.spec:
+        spec = json.loads(Path(args.spec).read_text(encoding="utf-8"))
+        doc = create_document(
+            title=spec["title"],
+            subtitle=spec.get("subtitle", ""),
+            theme=spec.get("theme"),
+            authors=spec.get("authors"),
+            blocks=spec.get("blocks", []),
+            entities=spec.get("entities"),
+            assertions=spec.get("assertions"),
+            capabilities=spec.get("capabilities"),
+        )
+    else:
+        if args.body_file:
+            body_text = Path(args.body_file).read_text(encoding="utf-8")
+        elif args.body:
+            body_text = args.body
+        else:
+            body_text = f"# {args.title}\n\nCreated as an AIDF v0.2 Smart Document."
+        md = body_text if body_text.lstrip().startswith("#") else f"# {args.title}\n\n{body_text}"
+        doc = convert_bytes_to_aidf(
+            data=md.encode("utf-8"),
+            filename=f"{args.title}.md",
+            title_override=args.title,
+            author_name=args.author,
+        )
+    out = Path(args.output) if args.output else (EXAMPLES_DIR / _safe_aidf_filename(doc.manifest["title"]))
+    doc.save(out)
+    print(f"Created AIDF v0.2 Smart Document: {out} ({len(doc.pdf_bytes):,} bytes, {len(doc.manifest['pages'])} page(s), {len(doc.semantic['nodes'])} nodes, PQ-hybrid signed)")
+    return 0
+
+
+def _cmd_convert(args: argparse.Namespace) -> int:
+    c = convert_file_to_aidf(args.input, title_override=args.title, author_name=args.author, preserve_layout=not args.rerender)
+    out = Path(args.output) if args.output else Path(args.input).with_suffix(".aidf.pdf")
+    c.save(out)
+    mode = "preserved original layout" if c.manifest.get("preserved_original_layout") else "re-rendered clean AIDF"
+    print(f"Converted {args.input} -> {out} ({len(c.pdf_bytes):,} bytes, {mode}, {len(c.semantic['nodes'])} nodes, scan={c.policy['security_scan']['disposition']})")
+    return 0
+
+
+def _cmd_export_blueprint(args: argparse.Namespace) -> int:
+    c = load_container(args.file)
+    bp = json.dumps(export_blueprint(c), indent=2) + "\n"
+    if args.output:
+        Path(args.output).write_text(bp, encoding="utf-8")
+        print(f"Exported AI Blueprint JSON -> {args.output}")
+    else:
+        print(bp)
+    return 0
+
+
+def _cmd_report(args: argparse.Namespace) -> int:
+    c = load_container(args.file)
+    rep = build_ai_report(c, query=args.query)
+    if args.format == "md":
+        print(rep["markdown_report"])
+    else:
+        print(json.dumps(rep, indent=2))
+    return 0
+
+
+def _cmd_lock(args: argparse.Namespace) -> int:
+    c = load_container(args.file)
+    locked, pq_key = lock_container(
+        c,
+        mode=args.mode,
+        locked_by=args.by,
+        passphrase=args.passphrase,
+        hint=args.hint or "",
+        create_mlkem_key=args.pq_key,
+    )
+    out = Path(args.output)
+    locked.save(out)
+    info = get_lock_info(locked)
+    print(f"Locked ({info['mode']}) -> {out} ({info['scheme']})")
+    if pq_key:
+        kp_path = out.with_suffix(".pqkey.json")
+        kp_path.write_text(json.dumps(pq_key, indent=2) + "\n", encoding="utf-8")
+        print(f"Saved NIST FIPS 203 ML-KEM-768 recovery key -> {kp_path}  (keep private!)")
+    return 0
+
+
+def _cmd_unlock(args: argparse.Namespace) -> int:
+    c = load_container(args.file)
+    priv_b64 = None
+    if args.pq_key_file:
+        priv_b64 = json.loads(Path(args.pq_key_file).read_text(encoding="utf-8"))["private_pkcs8_b64"]
+    unlocked = unlock_container(c, passphrase=args.passphrase, mlkem_private_pkcs8_b64=priv_b64)
+    out = Path(args.output)
+    unlocked.save(out)
+    print(f"Unlocked -> {out} (title: {unlocked.manifest['title']})")
+    return 0
+
+
+def _cmd_redact(args: argparse.Namespace) -> int:
+    c = load_container(args.file)
+    tags = [t.strip() for t in args.tags.split(",") if t.strip()]
+    redacted = redact_container(c, tags=tags)
+    out = Path(args.output)
+    redacted.save(out)
+    print(f"Redacted tags={tags} -> {out} (ledger height={redacted.ledger['height']}, PQ re-signed)")
+    return 0
+
+
+def _cmd_state_add(args: argparse.Namespace) -> int:
+    c = append_state_event(args.file, author=args.author, kind=args.kind, node_id=args.node, payload={"text": args.text}, output_path=args.output)
+    print(f"Appended state event {c.state['events'][-1]['event_id']} (rev {c.state['revision']}, PDF %%EOF revisions={c.revisions})")
+    return 0
+
+
+def _cmd_mcp(args: argparse.Namespace) -> int:
+    docs_dir = Path(args.docs_dir) if args.docs_dir else EXAMPLES_DIR
+    return run_stdio_server(docs_dir)
+
+
+MAX_REQUEST_BYTES = 100 * 1024 * 1024  # 100 MB safety cap
+
+
+def _is_localhost_origin(header_val: Optional[str]) -> bool:
+    if not header_val:
+        return True  # Allow direct local CLI/non-browser calls when Host is checked
+    from urllib.parse import urlparse
+    parsed = urlparse(header_val)
+    return parsed.hostname in ("127.0.0.1", "localhost", "::1")
+
+
+def _is_localhost_host(host_header: Optional[str]) -> bool:
+    if not host_header:
+        return False
+    from urllib.parse import urlparse
+    try:
+        host = urlparse(f"http://{host_header}").hostname
+    except ValueError:
+        return False
+    return (host or "").lower() in ("127.0.0.1", "localhost", "::1")
+
+
+class _AIDFHandler(http.server.SimpleHTTPRequestHandler):
+    def end_headers(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        super().end_headers()
+
+    def _send_json(self, code: int, obj: object) -> None:
+        body = json.dumps(obj).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self) -> None:
+        if self.path == "/api/health":
+            from . import __version__
+            self._send_json(200, {"status": "ok", "version": __version__, "docs_dir": str(DOCS_DIR)})
+            return
+        if self.path == "/api/demo-list":
+            doc_pdfs = sorted(p.name for p in DOCS_DIR.glob("*.pdf"))
+            ex_pdfs = sorted(p.name for p in EXAMPLES_DIR.glob("*.pdf") if p.name not in doc_pdfs)
+            self._send_json(200, {
+                "files": doc_pdfs + ex_pdfs,
+                "library_files": doc_pdfs,
+                "example_files": ex_pdfs,
+                "docs_dir": str(DOCS_DIR),
+                "examples_dir": str(EXAMPLES_DIR),
+            })
+            return
+        if self.path == "/api/docs-info":
+            import sys as _sys
+            self._send_json(200, {
+                "docs_dir": str(DOCS_DIR),
+                "examples_dir": str(EXAMPLES_DIR),
+                "platform": _sys.platform,
+            })
+            return
+        if self.path.startswith("/api/report"):
+            from urllib.parse import parse_qs, urlparse
+            qs = parse_qs(urlparse(self.path).query)
+            fname = Path((qs.get("file") or [""])[0]).name
+            q = (qs.get("q") or [None])[0]
+            fmt = (qs.get("format") or ["json"])[0]
+            target = _resolve_existing_doc(fname)
+            if not target:
+                self._send_json(404, {"error": "File not found"})
+                return
+            rep = build_ai_report(load_container(target), query=q)
+            if fmt == "md":
+                body = rep["markdown_report"].encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/markdown; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            self._send_json(200, rep)
+            return
+        if self.path.startswith("/api/blueprint"):
+            from urllib.parse import parse_qs, urlparse
+            qs = parse_qs(urlparse(self.path).query)
+            fname = Path((qs.get("file") or [""])[0]).name
+            target = _resolve_existing_doc(fname)
+            if not target:
+                self._send_json(404, {"error": "File not found"})
+                return
+            self._send_json(200, export_blueprint(load_container(target)))
+            return
+        if self.path == "/api/mcp-config":
+            cfg = {
+                "mcpServers": {
+                    "aidf": {
+                        "command": "python3",
+                        "args": ["-m", "aidf.cli", "mcp", "--docs-dir", str(DOCS_DIR)],
+                        "cwd": str(ROOT_DIR),
+                    }
+                }
+            }
+            self._send_json(200, cfg)
+            return
+        if self.path == "/api/tools":
+            import shutil
+            self._send_json(200, {
+                "typst_installed": bool(shutil.which("typst")),
+                "latex_installed": bool(shutil.which("pdflatex")),
+                "pandoc_installed": bool(shutil.which("pandoc")),
+            })
+            return
+        if self.path.startswith("/examples/"):
+            fname = Path(self.path[len("/examples/"):].split("?")[0]).name
+            target = _resolve_existing_doc(fname)
+            if target and target.is_file():
+                data = target.read_bytes()
+                ctype = "application/pdf" if fname.endswith(".pdf") else "application/json"
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+        super().do_GET()
+
+    def do_POST(self) -> None:
+        # Block cross-site drive-by POSTs and DNS rebinding on localhost server
+        if not _is_localhost_host(self.headers.get("Host")):
+            return self._send_json(403, {"error": "Invalid Host header (localhost only)."})
+        if not _is_localhost_origin(self.headers.get("Origin")):
+            return self._send_json(403, {"error": "Cross-origin POST rejected."})
+        raw_len = self.headers.get("Content-Length", "0")
+        try:
+            length = int(raw_len)
+        except ValueError:
+            return self._send_json(400, {"error": "Invalid Content-Length header."})
+        if length < 0:
+            return self._send_json(400, {"error": "Negative Content-Length header."})
+        if length > MAX_REQUEST_BYTES:
+            return self._send_json(413, {"error": "Request body exceeds 100 MB safety limit."})
+        body = self.rfile.read(length) if length else b"{}"
+        try:
+            payload = json.loads(body.decode("utf-8"))
+            if not isinstance(payload, dict):
+                return self._send_json(400, {"error": "JSON body must be an object."})
+            if self.path == "/api/edit":
+                fname = Path(payload["file"]).name
+                target = _resolve_existing_doc(fname)
+                if not target:
+                    return self._send_json(404, {"error": f"File not found: {fname}"})
+                c = load_container(target)
+                updates = {}
+                if "text" in payload:
+                    updates["text"] = payload["text"]
+                if "trust_zone" in payload:
+                    updates["trust_zone"] = payload["trust_zone"]
+                if "table_cell" in payload:
+                    updates["table_cell"] = payload["table_cell"]
+                updated = edit_container_node(
+                    c,
+                    node_id=payload["node_id"],
+                    updates=updates,
+                    actor_name=payload.get("actor_name", "Web Editor"),
+                    actor_kind=payload.get("actor_kind", "human"),
+                    actor_model=payload.get("actor_model") or None,
+                    reason=payload.get("reason", "Edited in AIDF Inspector"),
+                )
+                updated.save(target)
+                blk = updated.ledger["blocks"][-1]
+                return self._send_json(200, {
+                    "ok": True,
+                    "file": fname,
+                    "saved_path": str(target),
+                    "block_index": blk["index"],
+                    "block_hash": blk["block_hash"],
+                    "ledger_height": updated.ledger["height"],
+                    "preserved_original_layout": updated.manifest.get("preserved_original_layout", False),
+                })
+            if self.path == "/api/add-node":
+                fname = Path(payload["file"]).name
+                target = _resolve_existing_doc(fname)
+                if not target:
+                    return self._send_json(404, {"error": f"File not found: {fname}"})
+                c = load_container(target)
+                updated = add_container_node(
+                    c,
+                    node_type=payload.get("node_type", "paragraph"),
+                    text=payload.get("text", ""),
+                    label=payload.get("label") or None,
+                    page=payload.get("page"),
+                    after_node_id=payload.get("after_node_id") or None,
+                    actor_name=payload.get("actor_name", "Web Editor"),
+                    actor_kind=payload.get("actor_kind", "human"),
+                    actor_model=payload.get("actor_model") or None,
+                    reason=payload.get("reason", "Added section"),
+                )
+                updated.save(target)
+                blk = updated.ledger["blocks"][-1]
+                return self._send_json(200, {
+                    "ok": True,
+                    "file": fname,
+                    "saved_path": str(target),
+                    "node_id": blk["ops"][0]["target"] if blk.get("ops") else None,
+                    "block_index": blk["index"],
+                    "ledger_height": updated.ledger["height"],
+                    "preserved_original_layout": updated.manifest.get("preserved_original_layout", False),
+                })
+            if self.path == "/api/delete-node":
+                fname = Path(payload["file"]).name
+                target = _resolve_existing_doc(fname)
+                if not target:
+                    return self._send_json(404, {"error": f"File not found: {fname}"})
+                c = load_container(target)
+                updated = delete_container_node(
+                    c,
+                    node_id=payload["node_id"],
+                    actor_name=payload.get("actor_name", "Web Editor"),
+                    actor_kind=payload.get("actor_kind", "human"),
+                    actor_model=payload.get("actor_model") or None,
+                    reason=payload.get("reason", "Removed section"),
+                )
+                updated.save(target)
+                blk = updated.ledger["blocks"][-1]
+                return self._send_json(200, {
+                    "ok": True,
+                    "file": fname,
+                    "saved_path": str(target),
+                    "block_index": blk["index"],
+                    "ledger_height": updated.ledger["height"],
+                    "preserved_original_layout": updated.manifest.get("preserved_original_layout", False),
+                })
+            if self.path == "/api/convert":
+                orig_name = Path(payload.get("filename", "uploaded.pdf")).name
+                raw_bytes = base64.b64decode(payload["content_b64"])
+                out_name = _safe_aidf_filename(payload.get("title") or orig_name)
+                # Avoid overwriting built-in demo file accidentally
+                if out_name == "atlas_report_2026.aidf.pdf":
+                    out_name = "converted_atlas_report.aidf.pdf"
+                out_path = (DOCS_DIR / out_name).resolve()
+                converted = convert_bytes_to_aidf(
+                    data=raw_bytes,
+                    filename=orig_name,
+                    title_override=payload.get("title") or None,
+                    author_name=payload.get("author") or None,
+                    preserve_layout=bool(payload.get("preserve_layout", True)),
+                )
+                converted.save(out_path)
+                return self._send_json(200, {
+                    "ok": True,
+                    "source": orig_name,
+                    "file": out_path.name,
+                    "saved_path": str(out_path),
+                    "docs_dir": str(DOCS_DIR),
+                    "title": converted.manifest["title"],
+                    "preserved_original_layout": converted.manifest.get("preserved_original_layout", False),
+                    "pages": len(converted.manifest["pages"]),
+                    "nodes": len(converted.semantic["nodes"]),
+                    "disposition": converted.policy["security_scan"]["disposition"],
+                })
+            if self.path == "/api/create":
+                title = (payload.get("title") or "Untitled Document").strip()
+                author = (payload.get("author") or "Human Author").strip()
+                subtitle = (payload.get("subtitle") or "").strip()
+                body = payload.get("body") or ""
+                if payload.get("blocks"):
+                    doc = create_document(
+                        title=title,
+                        subtitle=subtitle,
+                        theme=payload.get("theme"),
+                        authors=payload.get("authors") or [author],
+                        blocks=payload["blocks"],
+                        entities=payload.get("entities"),
+                        assertions=payload.get("assertions"),
+                        capabilities=payload.get("capabilities"),
+                    )
+                else:
+                    md = body if body.lstrip().startswith("#") else f"# {title}\n\n{body}"
+                    doc = convert_bytes_to_aidf(
+                        data=md.encode("utf-8"),
+                        filename=f"{title}.md",
+                        title_override=title,
+                        author_name=author,
+                    )
+                out_name = _safe_aidf_filename(title)
+                out_path = (DOCS_DIR / out_name).resolve()
+                doc.save(out_path)
+                return self._send_json(200, {
+                    "ok": True,
+                    "file": out_path.name,
+                    "saved_path": str(out_path),
+                    "docs_dir": str(DOCS_DIR),
+                    "title": doc.manifest["title"],
+                    "pages": len(doc.manifest["pages"]),
+                    "nodes": len(doc.semantic["nodes"]),
+                })
+            if self.path == "/api/lock":
+                fname = Path(payload["file"]).name
+                target = _resolve_existing_doc(fname)
+                if not target:
+                    return self._send_json(404, {"error": f"File not found: {fname}"})
+                c = load_container(target)
+                mode = payload.get("mode", "human_and_ai")
+                out_stem = _safe_aidf_filename(fname.replace(".aidf.pdf", "") + "_locked").replace(".aidf.pdf", "")
+                out_path = DOCS_DIR / f"{out_stem}.aidf.pdf"
+                locked, pq_key = lock_container(
+                    c,
+                    mode=mode,
+                    locked_by=payload.get("locked_by") or "Document Owner",
+                    passphrase=payload.get("passphrase") or None,
+                    hint=payload.get("hint") or "",
+                    create_mlkem_key=bool(payload.get("create_mlkem_key", True)),
+                    passkey_prf=payload.get("passkey_prf") or None,
+                )
+                locked.save(out_path)
+                res = {"ok": True, "file": out_path.name, "saved_path": str(out_path), "docs_dir": str(DOCS_DIR), "lock_info": get_lock_info(locked)}
+                if pq_key:
+                    res["pq_recovery_key"] = pq_key
+                return self._send_json(200, res)
+            if self.path == "/api/unlock":
+                fname = Path(payload["file"]).name
+                target = _resolve_existing_doc(fname)
+                if not target:
+                    return self._send_json(404, {"error": f"File not found: {fname}"})
+                c = load_container(target)
+                unlocked = unlock_container(
+                    c,
+                    passphrase=payload.get("passphrase") or None,
+                    mlkem_private_pkcs8_b64=payload.get("mlkem_private_pkcs8_b64") or None,
+                    passkey_kek_b64=payload.get("passkey_kek_b64") or None,
+                )
+                if payload.get("save_copy"):
+                    out_stem = _safe_aidf_filename(fname.replace("_locked", "").replace(".aidf.pdf", "") + "_unlocked")
+                    out_path = DOCS_DIR / out_stem
+                    unlocked.save(out_path)
+                    return self._send_json(200, {"ok": True, "file": out_path.name, "saved_path": str(out_path), "docs_dir": str(DOCS_DIR), "title": unlocked.manifest["title"]})
+                return self._send_json(200, {
+                    "ok": True,
+                    "title": unlocked.manifest["title"],
+                    "pdf_b64": base64.b64encode(unlocked.pdf_bytes).decode("ascii"),
+                })
+            if self.path == "/api/policy-edit":
+                fname = Path(payload["file"]).name
+                target = _resolve_existing_doc(fname)
+                if not target:
+                    return self._send_json(404, {"error": f"File not found: {fname}"})
+                c = load_container(target)
+                updated = edit_policy_capabilities(
+                    c,
+                    cap_updates=payload["capabilities"],
+                    actor_name=payload.get("actor_name", "Web Editor"),
+                    actor_kind=payload.get("actor_kind", "human"),
+                    reason=payload.get("reason", "Updated agent policy capabilities"),
+                )
+                updated.save(target)
+                return self._send_json(200, {"ok": True, "file": fname, "saved_path": str(target), "ledger_height": updated.ledger["height"]})
+            if self.path == "/api/reveal":
+                import subprocess
+                raw_path = payload.get("path")
+                if raw_path:
+                    target = Path(raw_path).expanduser().resolve()
+                elif payload.get("file"):
+                    target = _resolve_existing_doc(payload["file"]) or DOCS_DIR
+                else:
+                    target = DOCS_DIR
+                if not target.exists():
+                    return self._send_json(404, {"error": f"Path not found: {target}"})
+                if sys.platform == "darwin":
+                    subprocess.Popen(["open", "-R", str(target)] if target.is_file() else ["open", str(target)])
+                elif sys.platform.startswith("win"):
+                    subprocess.Popen(["explorer", str(target if target.is_dir() else target.parent)])
+                else:
+                    subprocess.Popen(["xdg-open", str(target if target.is_dir() else target.parent)])
+                return self._send_json(200, {"ok": True, "path": str(target)})
+            if self.path == "/api/delete-doc":
+                fname = Path(payload["file"]).name
+                target = (DOCS_DIR / fname).resolve()
+                if target.parent != DOCS_DIR.resolve() or not target.exists():
+                    return self._send_json(404, {"error": "Only files in your saved library folder can be deleted here."})
+                target.unlink()
+                return self._send_json(200, {"ok": True, "deleted": fname, "docs_dir": str(DOCS_DIR)})
+            if self.path == "/api/batch":
+                import tempfile
+                from datetime import datetime, timezone
+                action = payload.get("action", "convert")
+                preserve_layout = bool(payload.get("preserve_layout", True))
+                caps = payload.get("capabilities") or None
+                passphrase = payload.get("passphrase") or None
+                hint = payload.get("hint") or ""
+                create_mlkem_key = bool(payload.get("create_mlkem_key", False))
+                ts_slug = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+                folder_slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", (payload.get("output_folder") or f"batch_{ts_slug}")).strip("_") or f"batch_{ts_slug}"
+
+                if payload.get("input_dir"):
+                    in_dir = Path(payload["input_dir"]).expanduser().resolve()
+                    out_dir = Path(payload["output_dir"]).expanduser().resolve() if payload.get("output_dir") else (DOCS_DIR / folder_slug)
+                    result = run_batch(
+                        action=action,
+                        input_dir=in_dir,
+                        output_dir=out_dir,
+                        preserve_layout=preserve_layout,
+                        force=bool(payload.get("force", False)),
+                        workers=int(payload.get("workers", 2)),
+                        capabilities=caps,
+                        passphrase=passphrase,
+                        hint=hint,
+                        create_mlkem_key=create_mlkem_key,
+                    )
+                else:
+                    files_in = payload.get("files") or []
+                    if not files_in:
+                        return self._send_json(400, {"error": "Select at least one file or enter a folder path."})
+                    with tempfile.TemporaryDirectory() as tmp:
+                        tmp_in = Path(tmp)
+                        for f in files_in:
+                            rel_raw = (f.get("rel_path") or f.get("name") or "file.pdf").replace("\\", "/")
+                            safe_parts = [p for p in Path(rel_raw).parts if p not in ("", ".", "..", "/")]
+                            dest = (tmp_in / Path(*safe_parts)).resolve()
+                            if tmp_in.resolve() not in dest.parents and dest != tmp_in.resolve():
+                                continue
+                            dest.parent.mkdir(parents=True, exist_ok=True)
+                            dest.write_bytes(base64.b64decode(f["content_b64"]))
+                        out_dir = (DOCS_DIR / folder_slug).resolve() if action in ("convert", "lock") else (DOCS_DIR / f"{folder_slug}_report").resolve()
+                        result = run_batch(
+                            action=action,
+                            input_dir=tmp_in,
+                            output_dir=out_dir,
+                            preserve_layout=preserve_layout,
+                            force=True,
+                            workers=2,
+                            capabilities=caps,
+                            passphrase=passphrase,
+                            hint=hint,
+                            create_mlkem_key=create_mlkem_key,
+                        )
+                csv_text = ""
+                csv_path = result.get("manifests", {}).get("csv")
+                if csv_path and Path(csv_path).exists():
+                    csv_text = Path(csv_path).read_text(encoding="utf-8")
+                result["csv_report"] = csv_text
+                result["docs_dir"] = str(DOCS_DIR)
+                return self._send_json(200, {"ok": True, **result})
+            return self._send_json(404, {"error": "Unknown API endpoint"})
+        except PermissionError as exc:
+            return self._send_json(403, {"error": str(exc)})
+        except Exception as exc:
+            return self._send_json(400, {"error": str(exc)})
+
+    def log_message(self, format: str, *args: object) -> None:
+        sys.stderr.write(f"[aidf-viewer] {format % args}\n")
+
+
+def _cmd_batch(args: argparse.Namespace) -> int:
+    caps = {}
+    if args.no_train:
+        caps["allow_train"] = False
+    if args.local_only:
+        caps["allow_external_egress"] = False
+    kwargs = dict(
+        recursive=not args.no_recursive,
+        preserve_layout=not args.rerender,
+        force=args.force,
+        workers=args.workers,
+        capabilities=caps or None,
+        lock_mode=args.mode,
+        passphrase=args.passphrase,
+        hint=args.hint,
+        create_mlkem_key=args.pq_key,
+        report_format=args.format,
+        author=args.author,
+    )
+    if args.watch:
+        print(f"Watching {args.input_dir} every {args.interval}s (Ctrl+C to stop)…")
+        try:
+            watch_batch(args.action, Path(args.input_dir), Path(args.output) if args.output else None, interval=args.interval, **kwargs)
+        except KeyboardInterrupt:
+            print("\nStopped watching.")
+        return 0
+    res = run_batch(args.action, Path(args.input_dir), Path(args.output) if args.output else None, **kwargs)
+    s = res["summary"]
+    print(f"Batch {args.action} complete -> {res['output_dir'] or res['input_dir']}")
+    print(f"  total={s['total']} succeeded={s['succeeded']} skipped={s['skipped']} needs_ocr={s['needs_ocr']} warnings={s['with_warnings']} errors={s['errors']}")
+    for k, p in res["manifests"].items():
+        print(f"  manifest ({k}): {p}")
+    return 0 if s["errors"] == 0 else 1
+
+
+def _cmd_providers(args: argparse.Namespace) -> int:
+    from .key_providers import AVAILABLE_PROVIDERS, probe_enterprise_capabilities
+    info = probe_enterprise_capabilities()
+    if args.json:
+        print(json.dumps({"providers": AVAILABLE_PROVIDERS, **info}, indent=2))
+        return 0
+    print(f"AIDF Enterprise Crypto Probe")
+    print(f"  Local AES-256-GCM + PBKDF2-SHA256 : READY (built-in)")
+    print(f"  System OpenSSL                    : {info['system_openssl'] or 'not found'}")
+    print(f"  Node OpenSSL (FIPS 203/205 PQ)    : {info['node_openssl'] or 'not found'} ({'PQ READY' if info['openssl35_pq_available'] else 'upgrade to Node 24+'})")
+    print("  Optional Enterprise Backends:")
+    for name, st in info["backends"].items():
+        flag = "INSTALLED" if st["available"] else f"not installed ({st['install']})"
+        print(f"    - {name:<22} {flag}")
+    return 0
+
+
+def _cmd_keygen(args: argparse.Namespace) -> int:
+    from .crypto import generate_hybrid_keypair, save_hybrid_keypair
+    out = Path(args.output or "~/.config/aidf/signing_key.json").expanduser().resolve()
+    if out.exists() and not args.force:
+        print(f"Key file already exists: {out} (use --force to overwrite)", file=sys.stderr)
+        return 1
+    kp = generate_hybrid_keypair(label=args.label)
+    saved = save_hybrid_keypair(kp, out, passphrase=args.passphrase)
+    pub_path = saved.with_suffix(".pub.json")
+    pub_path.write_text(json.dumps({
+        "label": kp.label,
+        "scheme": "ecdsa-p256+slh-dsa-sha2-128f",
+        "ecdsa_p256_public_jwk": kp.classical.public_jwk(),
+        "slh_dsa_sha2_128f_pk_hex": kp.pq_public_key.hex(),
+    }, indent=2) + "\n", encoding="utf-8")
+    print(f"Generated persistent PQ-hybrid signing key ({'encrypted' if args.passphrase else '0600 plaintext'}) -> {saved}")
+    print(f"Public identity bundle -> {pub_path}")
+    print(f"Use it automatically via: export AIDF_KEY_FILE=\"{saved}\"")
+    return 0
+
+
+def _cmd_serve(args: argparse.Namespace) -> int:
+    import os
+    if args.key_file:
+        os.environ["AIDF_KEY_FILE"] = str(Path(args.key_file).expanduser().resolve())
+    demo_file = EXAMPLES_DIR / "atlas_report_2026.aidf.pdf"
+    if not demo_file.exists():
+        _cmd_demo(argparse.Namespace(output=str(demo_file)))
+    docs_dir = _init_docs_dir(args.docs_dir)
+    handler = functools.partial(_AIDFHandler, directory=str(VIEWER_DIR))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), handler)
+    print(f"AIDF v0.3 Web Viewer running at http://127.0.0.1:{args.port}")
+    print(f"Saved library folder: {docs_dir}")
+    if os.environ.get("AIDF_KEY_FILE"):
+        print(f"Signing key: {os.environ['AIDF_KEY_FILE']}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopped.")
+    return 0
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(prog="aidf", description="AIDF v0.2 — PQ-Hybrid AI-Native Document Container CLI")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_demo = sub.add_parser("demo", help="Generate flagship AIDF v0.2 PQ-hybrid demo .aidf.pdf")
+    p_demo.add_argument("-o", "--output", default=None)
+    p_demo.set_defaults(func=_cmd_demo)
+
+    p_ins = sub.add_parser("inspect", help="Inspect all 9 embedded layers")
+    p_ins.add_argument("file")
+    p_ins.set_defaults(func=_cmd_inspect)
+
+    p_ver = sub.add_parser("verify", help="Verify ECDSA + PQ SLH-DSA + Merkle + Blockchain Ledger + PDF/A-4f + Claims")
+    p_ver.add_argument("file")
+    p_ver.add_argument("--json", action="store_true")
+    p_ver.set_defaults(func=_cmd_verify)
+
+    p_clm = sub.add_parser("claims", help="Evaluate computable assertions")
+    p_clm.add_argument("file")
+    p_clm.set_defaults(func=_cmd_claims)
+
+    p_qry = sub.add_parser("query", help="Offline hybrid BM25 + vector search")
+    p_qry.add_argument("file")
+    p_qry.add_argument("query")
+    p_qry.add_argument("-k", "--top-k", type=int, default=4)
+    p_qry.set_defaults(func=_cmd_query)
+
+    p_ed = sub.add_parser("edit", help="Edit a semantic node & append a PQ-signed block to ledger.json")
+    p_ed.add_argument("file")
+    p_ed.add_argument("--node", required=True)
+    p_ed.add_argument("--text", required=True)
+    p_ed.add_argument("--actor", required=True)
+    p_ed.add_argument("--kind", choices=["human", "agent", "system"], default="human")
+    p_ed.add_argument("--model", default=None)
+    p_ed.add_argument("--reason", required=True)
+    p_ed.add_argument("-o", "--output", default=None)
+    p_ed.set_defaults(func=_cmd_edit)
+
+    p_led = sub.add_parser("ledger", help="Show blockchain edit ledger")
+    p_led.add_argument("file")
+    p_led.set_defaults(func=_cmd_ledger)
+
+    p_co = sub.add_parser("checkout", help="Time-travel semantic AST to any historical block index")
+    p_co.add_argument("file")
+    p_co.add_argument("--block", type=int, required=True)
+    p_co.add_argument("--node", default=None)
+    p_co.set_defaults(func=_cmd_checkout)
+
+    p_std = sub.add_parser("standards", help="Validate PDF/A-4f conformance")
+    p_std.add_argument("file")
+    p_std.set_defaults(func=_cmd_standards)
+
+    p_c2 = sub.add_parser("c2pa", help="Export C2PA Content Credentials bridge JSON")
+    p_c2.add_argument("file")
+    p_c2.set_defaults(func=_cmd_c2pa)
+
+    p_crt = sub.add_parser("create", help="Create a new AIDF v0.2 Smart Document from text, Markdown, or JSON spec")
+    p_crt.add_argument("--title", default="Untitled Smart Document")
+    p_crt.add_argument("--author", default="AIDF Author")
+    p_crt.add_argument("--body", default=None, help="Inline Markdown or plain text body")
+    p_crt.add_argument("--body-file", default=None, help="Read Markdown/text body from file")
+    p_crt.add_argument("--spec", default=None, help="Path to structured JSON document spec (blocks, entities, assertions)")
+    p_crt.add_argument("-o", "--output", default=None)
+    p_crt.set_defaults(func=_cmd_create)
+
+    p_cvt = sub.add_parser("convert", help="Convert MD/HTML/TXT/PDF into AIDF v0.2")
+    p_cvt.add_argument("input")
+    p_cvt.add_argument("-o", "--output", default=None)
+    p_cvt.add_argument("--title", default=None)
+    p_cvt.add_argument("--author", default=None)
+    p_cvt.add_argument("--rerender", action="store_true", help="Re-render clean AIDF pages instead of preserving original PDF layout")
+    p_cvt.set_defaults(func=_cmd_convert)
+
+    p_exp = sub.add_parser("export-blueprint", help="Export an AIDF PDF as AI-editable Blueprint JSON")
+    p_exp.add_argument("file")
+    p_exp.add_argument("-o", "--output", default=None)
+    p_exp.set_defaults(func=_cmd_export_blueprint)
+
+    p_rep = sub.add_parser("report", help="Generate full AI-readable report (summary, trust, safety, rules, history, ask)")
+    p_rep.add_argument("file")
+    p_rep.add_argument("--query", default=None)
+    p_rep.add_argument("--format", choices=["json", "md"], default="md")
+    p_rep.set_defaults(func=_cmd_report)
+
+    p_lk = sub.add_parser("lock", help="Lock/encrypt a document from humans, AI, or both (AES-256-GCM + ML-KEM-768)")
+    p_lk.add_argument("file")
+    p_lk.add_argument("-o", "--output", required=True)
+    p_lk.add_argument("--mode", choices=["human_and_ai", "ai_only", "human_only"], default="human_and_ai")
+    p_lk.add_argument("--passphrase", default=None)
+    p_lk.add_argument("--hint", default="")
+    p_lk.add_argument("--by", default="Document Owner")
+    p_lk.add_argument("--pq-key", action="store_true", help="Also generate a NIST FIPS 203 ML-KEM-768 recovery key")
+    p_lk.set_defaults(func=_cmd_lock)
+
+    p_ul = sub.add_parser("unlock", help="Unlock a locked AIDF document with passphrase or ML-KEM-768 key")
+    p_ul.add_argument("file")
+    p_ul.add_argument("-o", "--output", required=True)
+    p_ul.add_argument("--passphrase", default=None)
+    p_ul.add_argument("--pq-key-file", default=None)
+    p_ul.set_defaults(func=_cmd_unlock)
+
+    p_red = sub.add_parser("redact", help="Policy-driven zero-leakage redaction")
+    p_red.add_argument("file")
+    p_red.add_argument("-o", "--output", required=True)
+    p_red.add_argument("--tags", default="pii,confidential")
+    p_red.set_defaults(func=_cmd_redact)
+
+    p_st = sub.add_parser("state-add", help="Append living-state event via PDF Incremental Update")
+    p_st.add_argument("file")
+    p_st.add_argument("--author", required=True)
+    p_st.add_argument("--kind", choices=["annotation", "note", "qa_turn", "approval", "revision_diff"], default="note")
+    p_st.add_argument("--text", required=True)
+    p_st.add_argument("--node", default=None)
+    p_st.add_argument("-o", "--output", default=None)
+    p_st.set_defaults(func=_cmd_state_add)
+
+    p_mcp = sub.add_parser("mcp", help="Run policy-enforcing MCP stdio server for AI agents")
+    p_mcp.add_argument("--docs-dir", default=None)
+    p_mcp.set_defaults(func=_cmd_mcp)
+
+    p_bt = sub.add_parser("batch", help="Batch convert, verify, lock, or report across folders (Box/Dropbox/Google Drive mounts supported)")
+    p_bt.add_argument("action", choices=["convert", "verify", "lock", "report"])
+    p_bt.add_argument("input_dir", help="Input folder (local or synced Box/Dropbox/Google Drive folder)")
+    p_bt.add_argument("-o", "--output", default=None, help="Output folder (mirrors directory structure; never overwrites originals)")
+    p_bt.add_argument("--no-recursive", action="store_true")
+    p_bt.add_argument("--rerender", action="store_true", help="Re-render clean AIDF pages instead of preserving original PDF layout")
+    p_bt.add_argument("--force", action="store_true", help="Reprocess unchanged files")
+    p_bt.add_argument("--workers", type=int, default=2)
+    p_bt.add_argument("--no-train", action="store_true", help="Set advisory allow_train=false on converted files")
+    p_bt.add_argument("--local-only", action="store_true", help="Set advisory allow_external_egress=false on converted files")
+    p_bt.add_argument("--mode", choices=["human_and_ai", "ai_only"], default="human_and_ai")
+    p_bt.add_argument("--passphrase", default=None)
+    p_bt.add_argument("--hint", default="")
+    p_bt.add_argument("--pq-key", action="store_true", help="Generate ML-KEM-768 recovery keys for batch lock")
+    p_bt.add_argument("--author", default=None)
+    p_bt.add_argument("--format", choices=["jsonl", "csv", "both"], default="both")
+    p_bt.add_argument("--watch", action="store_true", help="Continuously watch folder for new files")
+    p_bt.add_argument("--interval", type=float, default=3.0)
+    p_bt.set_defaults(func=_cmd_batch)
+
+    p_pr = sub.add_parser("providers", help="Inspect available FIPS, post-quantum, and cloud KMS/HSM backends")
+    p_pr.add_argument("--json", action="store_true")
+    p_pr.set_defaults(func=_cmd_providers)
+
+    p_kg = sub.add_parser("keygen", help="Generate a persistent PQ-hybrid signing keypair (ECDSA P-256 + FIPS 205 SLH-DSA)")
+    p_kg.add_argument("-o", "--output", default=None, help="Output path (default: ~/.config/aidf/signing_key.json)")
+    p_kg.add_argument("--label", default="My Organization", help="Signer identity label")
+    p_kg.add_argument("--passphrase", default=None, help="Encrypt private key with AES-256-GCM + PBKDF2-SHA256")
+    p_kg.add_argument("--force", action="store_true", help="Overwrite existing key file")
+    p_kg.set_defaults(func=_cmd_keygen)
+
+    p_srv = sub.add_parser("serve", help="Start interactive AIDF v0.3 Web Viewer with live editing")
+    p_srv.add_argument("--port", type=int, default=8765)
+    p_srv.add_argument("--docs-dir", default=None, help="Where new/converted/locked files are saved (default: ~/Documents/AIDF)")
+    p_srv.add_argument("--key-file", default=None, help="Path to persistent PQ-hybrid signing keypair JSON")
+    p_srv.set_defaults(func=_cmd_serve)
+
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

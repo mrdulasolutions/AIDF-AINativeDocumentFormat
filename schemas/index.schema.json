@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aidf.dev/schemas/0.1/index.schema.json",
+  "title": "AIDF Embedded Retrieval Index Layer",
+  "type": "object",
+  "required": ["aidf_version", "embedding_model", "dimension", "summaries", "chunks", "edges", "bm25"],
+  "properties": {
+    "aidf_version": { "type": "string" },
+    "embedding_model": { "type": "string" },
+    "dimension": { "type": "integer", "minimum": 1 },
+    "normalization": { "type": "string", "const": "l2" },
+    "summaries": {
+      "type": "object",
+      "properties": {
+        "document": { "type": "string" },
+        "sections": { "type": "object" }
+      }
+    },
+    "chunks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["chunk_id", "node_ids", "page", "bbox", "trust_zone", "text", "vector", "token_count"],
+        "properties": {
+          "chunk_id": { "type": "string" },
+          "node_ids": { "type": "array", "items": { "type": "string" } },
+          "section_id": { "type": ["string", "null"] },
+          "page": { "type": "integer", "minimum": 0 },
+          "bbox": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+          "trust_zone": { "type": "string" },
+          "sensitivity": { "type": "array", "items": { "type": "string" } },
+          "text": { "type": "string" },
+          "token_count": { "type": "integer" },
+          "terms": { "type": "object" },
+          "vector": { "type": "array", "items": { "type": "number" } }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["from", "to", "rel"],
+        "properties": {
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "rel": { "type": "string", "enum": ["next", "prev", "parent", "references", "evidences"] }
+        }
+      }
+    },
+    "bm25": {
+      "type": "object",
+      "required": ["N", "avgdl", "df"],
+      "properties": {
+        "N": { "type": "integer" },
+        "avgdl": { "type": "number" },
+        "df": { "type": "object" }
+      }
+    }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aidf.dev/schemas/0.2/ledger.schema.json",
+  "title": "AIDF Blockchain Edit Ledger Layer",
+  "type": "object",
+  "required": ["aidf_version", "doc_id", "chain_algorithm", "signature_scheme", "blocks", "head_hash", "height"],
+  "properties": {
+    "aidf_version": { "type": "string" },
+    "doc_id": { "type": "string" },
+    "chain_algorithm": { "type": "string", "const": "SHA-256" },
+    "signature_scheme": { "type": "string" },
+    "height": { "type": "integer", "minimum": 1 },
+    "head_hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "blocks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["index", "timestamp", "prev_hash", "block_hash", "merkle_root", "actor", "action", "reason", "ops", "signature"],
+        "properties": {
+          "index": { "type": "integer", "minimum": 0 },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "prev_hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "block_hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "merkle_root": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "actor": {
+            "type": "object",
+            "required": ["id", "name", "kind"],
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "kind": { "type": "string", "enum": ["human", "agent", "system"] },
+              "model": { "type": ["string", "null"] }
+            }
+          },
+          "action": { "type": "string" },
+          "reason": { "type": "string" },
+          "ops": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["op", "target", "path"],
+              "properties": {
+                "op": { "type": "string", "enum": ["add", "replace", "remove", "redact", "seal"] },
+                "target": { "type": "string" },
+                "path": { "type": "string" },
+                "before": {},
+                "after": {}
+              }
+            }
+          },
+          "signature": { "type": "object" }
+        }
+      }
+    }
+  }
+}
