@@ -309,6 +309,7 @@ def build_ai_report(
             "merkle_root": ver.get("merkle_root_expected"),
             "ledger_ok": ver["ledger_ok"],
             "state_chain_ok": ver["state_chain_ok"],
+            "visual_semantic_check": ver.get("visual_semantic_check"),
             "math_checks": clm,
         },
         "safety": {

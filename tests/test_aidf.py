@@ -907,6 +907,67 @@ class TestAIDFv02(unittest.TestCase):
         self.assertEqual(sem_b2.get(nid), "Temp v2")
         self.assertNotIn(nid, sem_b3)
 
+    def test_pdf15_xref_stream_objstm_and_visual_semantic_diff(self) -> None:
+        import zlib
+        from aidf.pdf_engine import _parse_xref_and_trailer_full, _read_obj_bytes
+        from aidf.visual_diff import check_visual_semantic_consistency
+
+        # 1. Construct a real minimal PDF 1.5 with Catalog inside /ObjStm + Predictor 12 /Type /XRef
+        obj1_body = b"<< /Type /Catalog /Pages 2 0 R >>"
+        obj2_body = b"<< /Type /Pages /Kids [] /Count 0 >>"
+        objstm_hdr = f"1 0 2 {len(obj1_body) + 1} ".encode("ascii")
+        objstm_raw = objstm_hdr + obj1_body + b" " + obj2_body
+        objstm_comp = zlib.compress(objstm_raw)
+
+        buf = bytearray(b"%PDF-1.5\n%\xe2\xe3\xcf\xd3\n")
+        off_objstm = len(buf)
+        buf.extend(f"3 0 obj\n<< /Type /ObjStm /N 2 /First {len(objstm_hdr)} /Filter /FlateDecode /Length {len(objstm_comp)} >>\nstream\n".encode("ascii"))
+        buf.extend(objstm_comp)
+        buf.extend(b"\nendstream\nendobj\n")
+
+        off_xref = len(buf)
+        # /W [1 2 1] => 4 bytes/entry: obj0 free, obj1 in objstm 3 idx 0, obj2 in objstm 3 idx 1, obj3 offset, obj4 offset
+        rows = [
+            b"\x00\x00\x00\x00",
+            bytes([2, 0, 3, 0]),
+            bytes([2, 0, 3, 1]),
+            bytes([1]) + off_objstm.to_bytes(2, "big") + b"\x00",
+            bytes([1]) + off_xref.to_bytes(2, "big") + b"\x00",
+        ]
+        # Encode with PNG Up predictor (filter byte 2 on each row)
+        raw_pred = bytearray()
+        prev = bytes(4)
+        for row in rows:
+            raw_pred.append(2)
+            raw_pred.extend((row[i] - prev[i]) & 0xFF for i in range(4))
+            prev = row
+        xref_comp = zlib.compress(bytes(raw_pred))
+        buf.extend(
+            f"4 0 obj\n<< /Type /XRef /Size 5 /Root 1 0 R /W [1 2 1] /Filter /FlateDecode "
+            f"/DecodeParms << /Predictor 12 /Columns 4 >> /Length {len(xref_comp)} >>\nstream\n".encode("ascii")
+        )
+        buf.extend(xref_comp)
+        buf.extend(f"\nendstream\nendobj\nstartxref\n{off_xref}\n%%EOF\n".encode("ascii"))
+
+        offsets, trailer, size, comp_refs = _parse_xref_and_trailer_full(bytes(buf))
+        self.assertEqual(trailer["Root"], "1 0 R")
+        self.assertEqual(size, 5)
+        self.assertEqual(comp_refs[1], (3, 0))
+        cat_txt = _read_obj_bytes(bytes(buf), offsets, 1, compressed_refs=comp_refs).decode("latin-1")
+        self.assertIn("/Type /Catalog", cat_txt)
+
+        # 2. Visual-vs-semantic consistency detector catches spoofed numbers!
+        c, _ = build_demo_document()
+        ok_vs = check_visual_semantic_consistency(c.pdf_bytes, c.semantic)
+        self.assertTrue(ok_vs["consistent"])
+
+        spoofed_sem = json.loads(json.dumps(c.semantic))
+        first_p = next(n for n in spoofed_sem["nodes"] if n["type"] == "paragraph")
+        first_p["text"] = "Total payment due is $999999.00 on 2099-12-31 for phantom vendor 887766."
+        bad_vs = check_visual_semantic_consistency(c.pdf_bytes, spoofed_sem)
+        self.assertFalse(bad_vs["consistent"])
+        self.assertIn("999999", bad_vs["semantic_only_numbers"])
+
 
 if __name__ == "__main__":
     unittest.main()

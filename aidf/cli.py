@@ -149,6 +149,9 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     print(f"  Computable Claims: {clm['passed']}/{clm['total']} PASS, {clm['failed']} FAIL, {clm['skipped']} SKIPPED")
     scan = report["security_scan"]
     print(f"  Security Scan:     {scan.get('disposition', 'unknown').upper()} (risk {scan.get('risk_score', 0)}/100)")
+    vs = report.get("visual_semantic_check")
+    if vs:
+        print(f"  Visual-vs-AST:     {vs['status'].upper()} (overlap={vs['token_overlap']})")
     return 0 if report["valid"] else 1
 
 
@@ -850,6 +853,21 @@ def _cmd_batch(args: argparse.Namespace) -> int:
     return 0 if s["errors"] == 0 else 1
 
 
+def _cmd_visual_check(args: argparse.Namespace) -> int:
+    from .visual_diff import check_visual_semantic_consistency
+    c = load_container(args.file)
+    res = check_visual_semantic_consistency(c.pdf_bytes, c.semantic, locked=bool(c.manifest.get("locked")))
+    if args.json:
+        print(json.dumps(res, indent=2))
+    else:
+        print(f"Visual-vs-Semantic: {res['status'].upper()} (consistent={res['consistent']})")
+        print(f"  Token overlap: {res['token_overlap']}")
+        if res["semantic_only_numbers"]:
+            print(f"  Numbers only in semantic.json: {', '.join(res['semantic_only_numbers'])}")
+        print(f"  Note: {res['note']}")
+    return 0 if res["consistent"] else 1
+
+
 def _cmd_providers(args: argparse.Namespace) -> int:
     from .crypto import get_ecdsa_signing_backend
     from .key_providers import AVAILABLE_PROVIDERS, probe_enterprise_capabilities
@@ -1052,6 +1070,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_bt.add_argument("--watch", action="store_true", help="Continuously watch folder for new files")
     p_bt.add_argument("--interval", type=float, default=3.0)
     p_bt.set_defaults(func=_cmd_batch)
+
+    p_vc = sub.add_parser("visual-check", help="Detect visual PDF vs semantic.json text/number mismatches")
+    p_vc.add_argument("file")
+    p_vc.add_argument("--json", action="store_true")
+    p_vc.set_defaults(func=_cmd_visual_check)
 
     p_pr = sub.add_parser("providers", help="Inspect available FIPS, post-quantum, and cloud KMS/HSM backends")
     p_pr.add_argument("--json", action="store_true")

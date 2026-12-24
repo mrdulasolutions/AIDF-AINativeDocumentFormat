@@ -76,10 +76,11 @@ AI-ready PDF with citations     emit AIDF natively at export    ("Verified AIDF"
 
 ## 6. Roadmap
 
-- **v0.1 (This Build)** — Formal spec, 7 JSON Schemas, zero-dep Python PDF 2.0 `/AF` engine, pure-Python ECDSA P-256 + Merkle tree, offline BM25 + dense vector retrieval, computable claims evaluator, prompt-injection scanner, policy-driven redaction, converter (PDF/MD/HTML → AIDF), 4-page demo doc, and zero-build interactive browser viewer.
-- **v0.2** — TypeScript/NPM SDK (`@aidf/core`), MCP server exposing AIDF tools to agents, PDF.js overlay integration for arbitrary external PDFs.
-- **v0.3** — PDF/A-4f conformance checks, C2PA media bridge, pluggable high-quality dense embeddings (int8 quantized), visual-vs-semantic diff detector.
-- **v1.0** — Multi-party signatures, X.509/DID trust roots, industry working group submission, Word/Google Docs/Typst/LaTeX export plugins.
+- **v0.1 ✅** — Formal spec, Draft 2020-12 JSON Schemas, zero-dep Python PDF 2.0 `/AF` engine, Merkle tree, offline BM25 + vector retrieval, computable claims, prompt-injection scanner, policy-driven redaction, converter, demo doc, and web viewer.
+- **v0.2 ✅** — Pure-Python & pure-TS **NIST FIPS 205 `SLH-DSA-SHA2-128f`** hybrid signatures, blockchain-style edit ledger with time-travel checkout, PDF/A-4f XMP validator, C2PA v2.1 bridge, stdio MCP server, and `@aidf/core` TypeScript SDK.
+- **v0.3 ✅** — Post-quantum locking (`AES-256-GCM` + `ML-KEM-768` + WebAuthn Passkey/YubiKey), non-destructive regular PDF wrapping, `sig_version: 2` metadata-bound constant-time signing, trusted-key allowlists, zero-leakage ledger scrubbing, batch CLI & UI (local + Box/Dropbox/Google Drive mounts), persistent keys (`aidf keygen`), and pluggable enterprise KMS/HSM provider layer (`aidf providers`).
+- **v0.4 (This Update) ✅** — PDF 1.5+ compressed cross-reference streams (`/Type /XRef`, PNG predictor unfiltering) & object streams (`/ObjStm`), plus visual-vs-semantic spoofing diff detector (`aidf visual-check`).
+- **v1.0 (Planned)** — Multi-party co-signatures, X.509/DID trust roots, full TTF/ICC embedded PDF/A-4f exporter, headless cloud-storage connectors (Box/Dropbox/Drive APIs), and independent third-party cryptographic audit.
 
 ---
 

@@ -47,6 +47,7 @@ from .ledger import verify_ledger, reconstruct_node_history
 from .locking import get_lock_info, is_container_locked, lock_container, unlock_container
 from .report import build_ai_report
 from .standards import build_c2pa_manifest, validate_pdfa4f
+from .visual_diff import check_visual_semantic_consistency
 
 __version__ = "0.3.0"
 __all__ = [
@@ -98,5 +99,6 @@ __all__ = [
     "reconstruct_node_history",
     "build_c2pa_manifest",
     "validate_pdfa4f",
+    "check_visual_semantic_consistency",
     "__version__",
 ]

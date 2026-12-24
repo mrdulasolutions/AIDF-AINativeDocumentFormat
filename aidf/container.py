@@ -1123,9 +1123,13 @@ def verify_container(container: AIDFContainer, trusted_keys: Any = None) -> Dict
     checks["xmp_matches_merkle"] = (xmp_root is None) or (xmp_root == container.provenance["merkle_root"])
     checks["pdfa4f"] = validate_pdfa4f(container.pdf_bytes, container.xmp, container.manifest)
 
-    # Computable claims & security scan
+    # Computable claims, security scan & visual-vs-semantic consistency check
+    from .visual_diff import check_visual_semantic_consistency
     checks["claims"] = evaluate_claims(container.semantic, container.claims)
     checks["security_scan"] = container.policy.get("security_scan", {})
+    checks["visual_semantic_check"] = check_visual_semantic_consistency(
+        container.pdf_bytes, container.semantic, locked=is_locked
+    )
 
     checks["intact"] = bool(
         checks["manifest_hashes_ok"]

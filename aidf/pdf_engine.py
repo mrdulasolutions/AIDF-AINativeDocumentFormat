@@ -440,9 +440,121 @@ def _safe_zlib_decompress(data: bytes, max_bytes: int = MAX_FLATEDECODE_BYTES) -
     return out + tail
 
 
+def _png_unfilter(raw: bytes, columns: int, predictor: int) -> bytes:
+    """Undo PNG row predictors (10..15) used by PDF 1.5+ FlateDecode /XRef streams."""
+    if predictor < 10 or columns <= 0:
+        return raw
+    row_len = columns + 1
+    if len(raw) % row_len != 0:
+        return raw
+    out = bytearray()
+    prev = bytearray(columns)
+    for off in range(0, len(raw), row_len):
+        flt = raw[off]
+        cur = bytearray(raw[off + 1 : off + row_len])
+        if flt == 1:  # Sub
+            for i in range(1, columns):
+                cur[i] = (cur[i] + cur[i - 1]) & 0xFF
+        elif flt == 2:  # Up
+            for i in range(columns):
+                cur[i] = (cur[i] + prev[i]) & 0xFF
+        elif flt == 3:  # Average
+            for i in range(columns):
+                left = cur[i - 1] if i > 0 else 0
+                cur[i] = (cur[i] + ((left + prev[i]) >> 1)) & 0xFF
+        elif flt == 4:  # Paeth
+            for i in range(columns):
+                a = cur[i - 1] if i > 0 else 0
+                b = prev[i]
+                c = prev[i - 1] if i > 0 else 0
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                cur[i] = (cur[i] + pr) & 0xFF
+        out.extend(cur)
+        prev = cur
+    return bytes(out)
+
+
+def _parse_xref_stream(
+    pdf_bytes: bytes,
+    pos: int,
+    offsets: Dict[int, int],
+    latest_trailer: Dict[str, str],
+    compressed_refs: Dict[int, Tuple[int, int]],
+) -> Tuple[int, Optional[int]]:
+    """Parse a PDF 1.5+ /Type /XRef stream object at byte offset `pos`."""
+    end = pdf_bytes.find(b"endobj", pos)
+    if end == -1:
+        return 0, None
+    obj_bytes = pdf_bytes[pos:end]
+    header, data = _extract_stream(obj_bytes)
+    if "/Type /XRef" not in header and "/Type/XRef" not in header:
+        return 0, None
+
+    sz_m = re.search(r"/Size\s+(\d+)", header)
+    size = int(sz_m.group(1)) if sz_m else 0
+
+    if not latest_trailer:
+        for key in ("Root", "Info", "Size"):
+            km = re.search(rf"/{key}\s+(\d+(?:\s+\d+\s+R)?)", header)
+            if km:
+                latest_trailer[key] = km.group(1)
+
+    w_m = re.search(r"/W\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s*\]", header)
+    if not w_m:
+        return size, None
+    w0, w1, w2 = (int(w_m.group(1)), int(w_m.group(2)), int(w_m.group(3)))
+    entry_len = w0 + w1 + w2
+    if entry_len <= 0:
+        return size, None
+
+    # Apply PNG predictor if declared in /DecodeParms
+    pred_m = re.search(r"/Predictor\s+(\d+)", header)
+    if pred_m and int(pred_m.group(1)) >= 10:
+        col_m = re.search(r"/Columns\s+(\d+)", header)
+        cols = int(col_m.group(1)) if col_m else entry_len
+        data = _png_unfilter(data, cols, int(pred_m.group(1)))
+
+    idx_m = re.search(r"/Index\s*\[([^\]]+)\]", header)
+    if idx_m:
+        nums = [int(x) for x in idx_m.group(1).split()]
+        ranges = [(nums[k], nums[k + 1]) for k in range(0, len(nums) - 1, 2)]
+    else:
+        ranges = [(0, size)]
+
+    cursor = 0
+    for start_obj, count in ranges:
+        for j in range(count):
+            if cursor + entry_len > len(data):
+                break
+            f0 = int.from_bytes(data[cursor : cursor + w0], "big") if w0 else 1
+            f1 = int.from_bytes(data[cursor + w0 : cursor + w0 + w1], "big") if w1 else 0
+            f2 = int.from_bytes(data[cursor + w0 + w1 : cursor + entry_len], "big") if w2 else 0
+            cursor += entry_len
+            obj_num = start_obj + j
+            if obj_num in offsets or obj_num in compressed_refs:
+                continue
+            if f0 == 1:
+                offsets[obj_num] = f1
+            elif f0 == 2:
+                # Compressed object living inside /ObjStm object `f1` at index `f2`
+                compressed_refs[obj_num] = (f1, f2)
+
+    prev_m = re.search(r"/Prev\s+(\d+)", header)
+    return size, (int(prev_m.group(1)) if prev_m else None)
+
+
 def _parse_xref_and_trailer(pdf_bytes: bytes) -> Tuple[Dict[int, int], Dict[str, str], int]:
-    """Walk the xref /Prev chain returning latest object offsets, trailer dict, and /Size."""
+    """Walk the xref /Prev chain (classic tables AND PDF 1.5+ /Type /XRef streams)."""
+    offsets, latest_trailer, max_size, _ = _parse_xref_and_trailer_full(pdf_bytes)
+    return offsets, latest_trailer, max_size
+
+
+def _parse_xref_and_trailer_full(pdf_bytes: bytes) -> Tuple[Dict[int, int], Dict[str, str], int, Dict[int, Tuple[int, int]]]:
+    """Walk classic xref tables and PDF 1.5+ /Type /XRef streams, including /ObjStm entries."""
     offsets: Dict[int, int] = {}
+    compressed_refs: Dict[int, Tuple[int, int]] = {}
     latest_trailer: Dict[str, str] = {}
     max_size = 0
 
@@ -456,6 +568,12 @@ def _parse_xref_and_trailer(pdf_bytes: bytes) -> Tuple[Dict[int, int], Dict[str,
         visited.add(pos)
         section = pdf_bytes[pos:]
         if not section.startswith(b"xref"):
+            # Try PDF 1.5+ compressed /Type /XRef stream object
+            sz, prev_pos = _parse_xref_stream(pdf_bytes, pos, offsets, latest_trailer, compressed_refs)
+            max_size = max(max_size, sz)
+            if prev_pos is not None:
+                pos = prev_pos
+                continue
             break
         # Find trailer keyword
         tr_idx = section.find(b"trailer")
@@ -503,15 +621,54 @@ def _parse_xref_and_trailer(pdf_bytes: bytes) -> Tuple[Dict[int, int], Dict[str,
         else:
             break
 
-    return offsets, latest_trailer, max_size
+    return offsets, latest_trailer, max_size, compressed_refs
 
 
-def _read_obj_bytes(pdf_bytes: bytes, offsets: Dict[int, int], obj_num: int) -> bytes:
-    start = offsets[obj_num]
-    end = pdf_bytes.find(b"endobj", start)
-    if end == -1:
-        raise ValueError(f"Unterminated PDF object {obj_num}")
-    return pdf_bytes[start:end]
+def _read_objstm_object(
+    pdf_bytes: bytes,
+    offsets: Dict[int, int],
+    objstm_num: int,
+    target_obj_num: int,
+) -> Optional[bytes]:
+    """Extract a compressed object stored inside a PDF 1.5+ /Type /ObjStm stream."""
+    if objstm_num not in offsets:
+        return None
+    stm_obj = _read_obj_bytes(pdf_bytes, offsets, objstm_num)
+    header, data = _extract_stream(stm_obj)
+    n_m = re.search(r"/N\s+(\d+)", header)
+    first_m = re.search(r"/First\s+(\d+)", header)
+    if not n_m or not first_m:
+        return None
+    n_count = int(n_m.group(1))
+    first_off = int(first_m.group(1))
+    index_nums = [int(x) for x in data[:first_off].decode("latin-1", errors="ignore").split()]
+    pairs = [(index_nums[k], index_nums[k + 1]) for k in range(0, min(len(index_nums) - 1, n_count * 2), 2)]
+    for idx, (onum, rel_off) in enumerate(pairs):
+        if onum == target_obj_num:
+            start = first_off + rel_off
+            end = (first_off + pairs[idx + 1][1]) if (idx + 1 < len(pairs)) else len(data)
+            return data[start:end].strip()
+    return None
+
+
+def _read_obj_bytes(
+    pdf_bytes: bytes,
+    offsets: Dict[int, int],
+    obj_num: int,
+    compressed_refs: Optional[Dict[int, Tuple[int, int]]] = None,
+) -> bytes:
+    if obj_num in offsets:
+        start = offsets[obj_num]
+        end = pdf_bytes.find(b"endobj", start)
+        if end == -1:
+            raise ValueError(f"Unterminated PDF object {obj_num}")
+        return pdf_bytes[start:end]
+    if compressed_refs and obj_num in compressed_refs:
+        objstm_num, _ = compressed_refs[obj_num]
+        body = _read_objstm_object(pdf_bytes, offsets, objstm_num, obj_num)
+        if body is not None:
+            return f"{obj_num} 0 obj\n".encode("ascii") + body + b"\n"
+    raise KeyError(f"PDF object {obj_num} not found in xref table or object streams")
 
 
 def _extract_stream(obj_bytes: bytes) -> Tuple[str, bytes]:
@@ -556,12 +713,12 @@ def _unescape_pdf_string(raw: str) -> str:
 
 
 def read_embedded_files(pdf_bytes: bytes) -> Dict[str, bytes]:
-    """Read all embedded files from an AIDF hybrid PDF (respecting incremental updates)."""
-    offsets, trailer, _ = _parse_xref_and_trailer(pdf_bytes)
+    """Read all embedded files from an AIDF hybrid PDF (respecting incremental updates & XRef streams)."""
+    offsets, trailer, _, compressed_refs = _parse_xref_and_trailer_full(pdf_bytes)
     if "Root" not in trailer:
         return {}
     root_num = int(trailer["Root"].split()[0])
-    cat_text = _read_obj_bytes(pdf_bytes, offsets, root_num).decode("latin-1", errors="ignore")
+    cat_text = _read_obj_bytes(pdf_bytes, offsets, root_num, compressed_refs=compressed_refs).decode("latin-1", errors="ignore")
 
     fspec_nums: List[int] = []
     af_m = re.search(r"/AF\s*\[([^\]]+)\]", cat_text)
@@ -571,18 +728,18 @@ def read_embedded_files(pdf_bytes: bytes) -> Dict[str, bytes]:
     if not fspec_nums:
         ef_m = re.search(r"/EmbeddedFiles\s+(\d+)\s+\d+\s+R", cat_text)
         if ef_m:
-            tree_text = _read_obj_bytes(pdf_bytes, offsets, int(ef_m.group(1))).decode("latin-1", errors="ignore")
+            tree_text = _read_obj_bytes(pdf_bytes, offsets, int(ef_m.group(1)), compressed_refs=compressed_refs).decode("latin-1", errors="ignore")
             fspec_nums = [int(n) for n in re.findall(r"\)\s+(\d+)\s+\d+\s+R", tree_text)]
 
     result: Dict[str, bytes] = {}
     for fnum in fspec_nums:
-        ftext = _read_obj_bytes(pdf_bytes, offsets, fnum).decode("latin-1", errors="ignore")
+        ftext = _read_obj_bytes(pdf_bytes, offsets, fnum, compressed_refs=compressed_refs).decode("latin-1", errors="ignore")
         name_m = re.search(r"/UF\s*\(([^)]*)\)|/F\s*\(([^)]*)\)", ftext)
         ef_ref_m = re.search(r"/EF\s*<<[^>]*/(?:UF|F)\s+(\d+)\s+\d+\s+R", ftext)
         if not name_m or not ef_ref_m:
             continue
         name = _unescape_pdf_string(name_m.group(1) or name_m.group(2))
-        stream_obj = _read_obj_bytes(pdf_bytes, offsets, int(ef_ref_m.group(1)))
+        stream_obj = _read_obj_bytes(pdf_bytes, offsets, int(ef_ref_m.group(1)), compressed_refs=compressed_refs)
         _, data = _extract_stream(stream_obj)
         result[name] = data
     return result
@@ -590,14 +747,14 @@ def read_embedded_files(pdf_bytes: bytes) -> Dict[str, bytes]:
 
 def read_pdf_metadata(pdf_bytes: bytes) -> Dict[str, str]:
     """Read XMP metadata fields (aidf:*) and Info dictionary summary from a PDF."""
-    offsets, trailer, _ = _parse_xref_and_trailer(pdf_bytes)
+    offsets, trailer, _, compressed_refs = _parse_xref_and_trailer_full(pdf_bytes)
     meta: Dict[str, str] = {}
     if "Root" in trailer:
         root_num = int(trailer["Root"].split()[0])
-        cat_text = _read_obj_bytes(pdf_bytes, offsets, root_num).decode("latin-1", errors="ignore")
+        cat_text = _read_obj_bytes(pdf_bytes, offsets, root_num, compressed_refs=compressed_refs).decode("latin-1", errors="ignore")
         xm = re.search(r"/Metadata\s+(\d+)\s+\d+\s+R", cat_text)
         if xm:
-            _, raw = _extract_stream(_read_obj_bytes(pdf_bytes, offsets, int(xm.group(1))))
+            _, raw = _extract_stream(_read_obj_bytes(pdf_bytes, offsets, int(xm.group(1)), compressed_refs=compressed_refs))
             xml = raw.decode("utf-8", errors="ignore")
             for tag in ("version", "docId", "merkleRoot", "trustTier", "pqScheme", "ledgerHeight", "pageCount"):
                 tm = re.search(rf"<aidf:{tag}>(.*?)</aidf:{tag}>", xml)
@@ -721,12 +878,12 @@ def attach_files_non_destructively(
     Uses a standard PDF Incremental Update: the user's original Canva/Figma/Docs/LaTeX
     bytes remain an exact, untouched prefix of the resulting Smart PDF.
     """
-    offsets, trailer, prev_size = _parse_xref_and_trailer(source_pdf_bytes)
+    offsets, trailer, prev_size, compressed_refs = _parse_xref_and_trailer_full(source_pdf_bytes)
     if "Root" not in trailer or prev_size <= 0:
-        raise ValueError("Source PDF does not use a classic xref table compatible with non-destructive wrap.")
+        raise ValueError("Source PDF does not use a supported xref table or /Type /XRef stream.")
 
     root_num = int(trailer["Root"].split()[0])
-    cat_raw = _read_obj_bytes(source_pdf_bytes, offsets, root_num).decode("latin-1", errors="ignore")
+    cat_raw = _read_obj_bytes(source_pdf_bytes, offsets, root_num, compressed_refs=compressed_refs).decode("latin-1", errors="ignore")
     m_prev = re.search(rb"startxref\s+(\d+)\s+%%EOF\s*$", source_pdf_bytes[-2048:])
     if not m_prev:
         raise ValueError("Source PDF missing startxref / %%EOF")
