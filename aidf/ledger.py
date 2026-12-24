@@ -196,22 +196,58 @@ def reconstruct_node_history(ledger: Dict[str, Any], target_node_id: Optional[st
 def apply_ops_reverse(current_semantic: Dict[str, Any], ledger: Dict[str, Any], to_block_index: int) -> Dict[str, Any]:
     """Time-travel: reconstruct semantic AST at historical block `to_block_index` by reversing ops."""
     sem = copy.deepcopy(current_semantic)
-    node_map = {n["id"]: n for n in sem.get("nodes", [])}
+    nodes = sem.setdefault("nodes", [])
+    reading_order = sem.setdefault("reading_order", [])
+    node_map = {n["id"]: n for n in nodes}
     blocks = ledger.get("blocks", [])
 
     for blk in reversed(blocks):
         if blk["index"] <= to_block_index:
             break
         for op in reversed(blk.get("ops", [])):
+            kind = op.get("op")
             target = op.get("target")
             path = op.get("path", "")
-            if not target or target not in node_map:
+            if not target:
+                continue
+
+            # Reverse node addition -> remove it
+            if kind == "add":
+                if target in node_map:
+                    del node_map[target]
+                    nodes[:] = [n for n in nodes if n["id"] != target]
+                    reading_order[:] = [nid for nid in reading_order if nid != target]
+                continue
+
+            # Reverse node deletion -> restore snapshot if available
+            if kind == "remove":
+                if target not in node_map:
+                    snap = op.get("before_node")
+                    restored = copy.deepcopy(snap) if isinstance(snap, dict) else {
+                        "id": target,
+                        "parent_id": "doc_root",
+                        "children": [],
+                        "type": "paragraph",
+                        "order": max((int(n.get("order", 0)) for n in nodes), default=0) + 1,
+                        "page": 0,
+                        "bbox": [46, 54, 566, 740],
+                        "trust_zone": "TRUSTED_AUTHORED",
+                        "sensitivity": [],
+                        "text": str(op.get("before") or ""),
+                    }
+                    nodes.append(restored)
+                    node_map[target] = restored
+                    if target not in reading_order:
+                        reading_order.append(target)
+                continue
+
+            if target not in node_map:
                 continue
             node = node_map[target]
-            if op["op"] in ("replace", "redact") and "before" in op:
+            if kind in ("replace", "redact") and "before" in op:
                 if path == "/text":
                     node["text"] = op["before"]
-                    if op["op"] == "redact":
+                    if kind == "redact" and op.get("before") != "[SCRUBBED]":
                         node["redacted"] = False
                 elif path == "/trust_zone":
                     node["trust_zone"] = op["before"]

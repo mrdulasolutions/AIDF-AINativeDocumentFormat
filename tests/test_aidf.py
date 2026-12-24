@@ -866,6 +866,47 @@ class TestAIDFv02(unittest.TestCase):
         with self.assertRaises(ValueError):
             _safe_zlib_decompress(bomb, max_bytes=10_000)
 
+    def test_locked_guards_verify_and_timetravel_add_delete(self) -> None:
+        from aidf.container import add_container_node, checkout_block_semantic, delete_container_node
+        from aidf.locking import lock_container
+
+        doc = convert_bytes_to_aidf(b"# Report\n\nIntro paragraph.", "tt.md")
+        locked, _ = lock_container(doc, mode="human_and_ai", passphrase="pw")
+
+        # 1. verify_container() on an untouched locked PDF MUST pass intact=True, valid=True!
+        lver = verify_container(locked)
+        self.assertTrue(lver["locked"])
+        self.assertTrue(lver["lock_seal_ok"])
+        self.assertTrue(lver["intact"])
+        self.assertTrue(lver["valid"])
+
+        # 2. Mutating a locked PDF MUST raise PermissionError (never destroy encryption!)
+        with self.assertRaises(PermissionError):
+            edit_container_node(locked, "lock_notice", {"text": "overwrite"}, actor_name="Attacker")
+        with self.assertRaises(PermissionError):
+            add_container_node(locked, "paragraph", "extra", actor_name="Attacker")
+        with self.assertRaises(PermissionError):
+            delete_container_node(locked, "lock_notice", actor_name="Attacker")
+        with self.assertRaises(PermissionError):
+            edit_policy_capabilities(locked, {"allow_read": True}, actor_name="Attacker")
+        with self.assertRaises(PermissionError):
+            redact_container(locked, tags=["pii"])
+
+        # 3. Time-travel checkout accurately reverses node.add, node.edit, AND node.delete!
+        d1 = add_container_node(doc, "paragraph", "Temp v1", actor_name="Owner", reason="add")
+        nid = d1.ledger["blocks"][-1]["ops"][0]["target"]
+        d2 = edit_container_node(d1, nid, {"text": "Temp v2"}, actor_name="Owner", reason="edit")
+        d3 = delete_container_node(d2, nid, actor_name="Owner", reason="delete")
+
+        sem_b0 = {n["id"]: n["text"] for n in checkout_block_semantic(d3, 0)["nodes"]}
+        sem_b1 = {n["id"]: n["text"] for n in checkout_block_semantic(d3, 1)["nodes"]}
+        sem_b2 = {n["id"]: n["text"] for n in checkout_block_semantic(d3, 2)["nodes"]}
+        sem_b3 = {n["id"]: n["text"] for n in checkout_block_semantic(d3, 3)["nodes"]}
+        self.assertNotIn(nid, sem_b0)
+        self.assertEqual(sem_b1.get(nid), "Temp v1")
+        self.assertEqual(sem_b2.get(nid), "Temp v2")
+        self.assertNotIn(nid, sem_b3)
+
 
 if __name__ == "__main__":
     unittest.main()

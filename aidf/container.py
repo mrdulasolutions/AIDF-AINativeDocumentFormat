@@ -1103,11 +1103,20 @@ def verify_container(container: AIDFContainer, trusted_keys: Any = None) -> Dict
 
     # Bind ledger HEAD merkle_root to provenance merkle_root (prevents swapped-ledger attack!)
     blocks = container.ledger.get("blocks", [])
-    if container.manifest.get("locked") and "lock" in container.raw_layers:
+    is_locked = bool(container.manifest.get("locked") and "lock" in container.raw_layers)
+    checks["locked"] = is_locked
+    if is_locked:
+        from .encryption import verify_lock_seal
+        lock_env = json.loads(container.raw_layers["lock"].decode("utf-8"))
+        checks["lock_seal_ok"] = verify_lock_seal(lock_env)
         expected_head_mr = sha256_hex(container.raw_layers["lock"])
         checks["ledger_matches_merkle"] = bool(blocks and blocks[-1].get("merkle_root") == expected_head_mr)
+        # Plaintext layers are replaced by encrypted stubs, so merkle check runs after unlock
+        merkle_gate = checks["lock_seal_ok"]
     else:
+        checks["lock_seal_ok"] = None
         checks["ledger_matches_merkle"] = bool(blocks and blocks[-1].get("merkle_root") == container.provenance["merkle_root"])
+        merkle_gate = checks["merkle_ok"]
 
     # XMP & PDF/A-4f checks
     xmp_root = container.xmp.get("merkleRoot")
@@ -1120,7 +1129,7 @@ def verify_container(container: AIDFContainer, trusted_keys: Any = None) -> Dict
 
     checks["intact"] = bool(
         checks["manifest_hashes_ok"]
-        and checks["merkle_ok"]
+        and merkle_gate
         and checks["signature_ok"]
         and checks["state_chain_ok"]
         and checks["ledger_ok"]
@@ -1195,6 +1204,11 @@ def _rebuild_preserving_origin(
     )
 
 
+def _require_unlocked(container: AIDFContainer, action: str = "modify") -> None:
+    if container.manifest.get("locked") or "lock" in container.raw_layers:
+        raise PermissionError(f"Document is encrypted and locked. Unlock it before attempting to {action}.")
+
+
 def edit_container_node(
     container: AIDFContainer,
     node_id: str,
@@ -1207,6 +1221,7 @@ def edit_container_node(
     enforce_policy: bool = True,
 ) -> AIDFContainer:
     """Apply tracked edits to any semantic node and append a PQ-signed block to `ledger.json`."""
+    _require_unlocked(container, "edit")
     if enforce_policy and actor_kind == "agent" and not container.policy.get("capabilities", {}).get("allow_edit", True):
         raise PermissionError("Document policy denies agent edits (capabilities.allow_edit = false).")
 
@@ -1290,6 +1305,7 @@ def add_container_node(
     enforce_policy: bool = True,
 ) -> AIDFContainer:
     """Add a new semantic node (paragraph, heading, list_item, callout, footnote) with PQ-signed history."""
+    _require_unlocked(container, "add sections")
     if enforce_policy and actor_kind == "agent" and not container.policy.get("capabilities", {}).get("allow_edit", True):
         raise PermissionError("Document policy denies agent edits (capabilities.allow_edit = false).")
     allowed_types = {"paragraph", "heading", "list_item", "callout", "quote", "footnote"}
@@ -1368,6 +1384,7 @@ def delete_container_node(
     enforce_policy: bool = True,
 ) -> AIDFContainer:
     """Remove a content node from the semantic layer with PQ-signed history."""
+    _require_unlocked(container, "delete sections")
     if enforce_policy and actor_kind == "agent" and not container.policy.get("capabilities", {}).get("allow_edit", True):
         raise PermissionError("Document policy denies agent edits (capabilities.allow_edit = false).")
 
@@ -1380,10 +1397,11 @@ def delete_container_node(
         raise ValueError("Cannot delete a document or section container node.")
 
     old_text = target.get("text", "")
+    old_snapshot = copy.deepcopy(target)
     sem["nodes"] = [n for n in nodes if n["id"] != node_id]
     sem["reading_order"] = [nid for nid in sem.get("reading_order", []) if nid != node_id]
 
-    ops = [{"op": "remove", "target": node_id, "path": "/text", "before": old_text, "after": None}]
+    ops = [{"op": "remove", "target": node_id, "path": "/text", "before": old_text, "before_node": old_snapshot, "after": None}]
     ts = _utc_now()
     kp = _ensure_hybrid_keypair(keypair, label=actor_name)
     rebuilt = _rebuild_preserving_origin(
@@ -1419,6 +1437,7 @@ def edit_policy_capabilities(
     reason: str = "Updated agent capability policy",
     keypair: Optional[HybridKeyPair] = None,
 ) -> AIDFContainer:
+    _require_unlocked(container, "change AI rules")
     caps = dict(container.policy.get("capabilities", {}))
     ops: List[Dict[str, Any]] = []
     for k, v in cap_updates.items():
@@ -1609,6 +1628,7 @@ def redact_container(
     tags: Sequence[str],
     keypair: Optional[Union[HybridKeyPair, KeyPair]] = None,
 ) -> AIDFContainer:
+    _require_unlocked(container, "redact")
     tag_set = {t.strip().lower() for t in tags if t.strip()}
     sem = copy.deepcopy(container.semantic)
     redacted_ids: List[str] = []
@@ -1665,6 +1685,7 @@ def redact_container(
                     "before": "[SCRUBBED]",
                     "after": "[SCRUBBED]",
                 })
+                # Explicitly omit any before_node snapshot so deleted text/data never leaks
             else:
                 new_ops.append(op)
         blk["ops"] = new_ops

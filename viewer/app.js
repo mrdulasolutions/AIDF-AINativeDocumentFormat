@@ -545,10 +545,33 @@ function getActiveSemantic() {
     const b = blocks[i];
     if (b.index <= state.previewBlockIndex) break;
     for (let j = b.ops.length - 1; j >= 0; j--) {
-      const op = b.ops[j], n = map[op.target]; if (!n) continue;
+      const op = b.ops[j];
+      if (op.op === "add") {
+        if (map[op.target]) {
+          delete map[op.target];
+          clone.nodes = clone.nodes.filter(n => n.id !== op.target);
+          clone.reading_order = (clone.reading_order || []).filter(id => id !== op.target);
+        }
+        continue;
+      }
+      if (op.op === "remove") {
+        if (!map[op.target]) {
+          const snap = op.before_node ? JSON.parse(JSON.stringify(op.before_node)) : {
+            id: op.target, parent_id: "doc_root", children: [], type: "paragraph",
+            order: clone.nodes.length + 1, page: 0, bbox: [46, 54, 566, 740],
+            trust_zone: "TRUSTED_AUTHORED", sensitivity: [], text: String(op.before ?? ""),
+          };
+          clone.nodes.push(snap);
+          map[op.target] = snap;
+          if (!(clone.reading_order || []).includes(op.target)) (clone.reading_order ||= []).push(op.target);
+        }
+        continue;
+      }
+      const n = map[op.target]; if (!n) continue;
       if ((op.op === "replace" || op.op === "redact") && "before" in op) {
-        if (op.path === "/text") { n.text = op.before; if (op.op === "redact") n.redacted = false; }
+        if (op.path === "/text") { n.text = op.before; if (op.op === "redact" && op.before !== "[SCRUBBED]") n.redacted = false; }
         else if (op.path === "/trust_zone") n.trust_zone = op.before;
+        else if (op.path === "/label") n.label = op.before;
         else if (op.path.startsWith("/table/rows/") && n.table) {
           const ps = op.path.split("/");
           if (ps.length === 5 && n.table.rows[Number(ps[3])]) n.table.rows[Number(ps[3])][ps[4]] = op.before;

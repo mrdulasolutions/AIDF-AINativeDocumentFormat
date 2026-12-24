@@ -136,7 +136,10 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     print(f"  Signer Trust:      {report['signer_status'].upper()}" + (f" ({report['trusted_signer_label']})" if report.get("trusted_signer_label") else " (self-signed — pass --trusted-keys to verify identity)" if report["trusted_signer"] is None else ""))
     print(f"  Metadata Signed:   {'PASS (signer/trust_tier/signed_at)' if report['metadata_signed'] else 'LEGACY (metadata unsigned)'}")
     print(f"  Manifest Hashes:   {'PASS' if report['manifest_hashes_ok'] else 'FAIL'}")
-    print(f"  Merkle Root:       {'PASS' if report['merkle_ok'] else 'FAIL'} ({report['merkle_root_actual'][:16]}...)")
+    if report.get("locked"):
+        print(f"  Locked Envelope:   {'PASS' if report.get('lock_seal_ok') else 'FAIL'} (plaintext encrypted — unlock to verify inner Merkle root)")
+    else:
+        print(f"  Merkle Root:       {'PASS' if report['merkle_ok'] else 'FAIL'} ({report['merkle_root_actual'][:16]}...)")
     print(f"  ECDSA P-256 Sig:   {'PASS' if report['ecdsa_ok'] else 'FAIL'}")
     print(f"  PQ SLH-DSA-128f:   {'PASS' if report['pq_ok'] else 'FAIL'} (NIST FIPS 205)")
     print(f"  Blockchain Ledger: {'PASS' if report['ledger_ok'] else 'FAIL'} ({report['ledger']['height']} block(s), all PQ-signed)")
