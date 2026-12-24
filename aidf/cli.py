@@ -1,4 +1,4 @@
-"""Command-line interface for AIDF v0.2 (`python3 -m aidf.cli`)."""
+"""Command-line interface for AIDF (`python3 -m aidf.cli`)."""
 
 from __future__ import annotations
 
@@ -98,7 +98,7 @@ def _cmd_demo(args: argparse.Namespace) -> int:
         },
     )
 
-    print(f"Generated AIDF v0.2 PQ-Hybrid container: {out_path} ({len(c.pdf_bytes):,} bytes)")
+    print(f"Generated AIDF PQ-Hybrid container: {out_path} ({len(c.pdf_bytes):,} bytes)")
     print(f"  Pages: {len(c.manifest['pages'])} | PDF %%EOF revisions: {c.revisions} | Blockchain blocks: {c.ledger['height']}")
     print(f"  Signature suite: {c.provenance['signature_scheme']}")
     print(f"  Security scan: {c.policy['security_scan']['disposition']} (risk {c.policy['security_scan']['risk_score']}/100)")
@@ -257,7 +257,7 @@ def _cmd_create(args: argparse.Namespace) -> int:
         elif args.body:
             body_text = args.body
         else:
-            body_text = f"# {args.title}\n\nCreated as an AIDF v0.2 Smart Document."
+            body_text = f"# {args.title}\n\nCreated as an AIDF Smart Document."
         md = body_text if body_text.lstrip().startswith("#") else f"# {args.title}\n\n{body_text}"
         doc = convert_bytes_to_aidf(
             data=md.encode("utf-8"),
@@ -267,7 +267,7 @@ def _cmd_create(args: argparse.Namespace) -> int:
         )
     out = Path(args.output) if args.output else (EXAMPLES_DIR / _safe_aidf_filename(doc.manifest["title"]))
     doc.save(out)
-    print(f"Created AIDF v0.2 Smart Document: {out} ({len(doc.pdf_bytes):,} bytes, {len(doc.manifest['pages'])} page(s), {len(doc.semantic['nodes'])} nodes, PQ-hybrid signed)")
+    print(f"Created AIDF Smart Document: {out} ({len(doc.pdf_bytes):,} bytes, {len(doc.manifest['pages'])} page(s), {len(doc.semantic['nodes'])} nodes, PQ-hybrid signed)")
     return 0
 
 
@@ -301,13 +301,30 @@ def _cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _prompt_passphrase_if_tty(prompt: str, confirm: bool = False) -> Optional[str]:
+    import getpass
+    if not sys.stdin.isatty():
+        return None
+    pw = getpass.getpass(prompt)
+    if not pw:
+        return None
+    if confirm:
+        pw2 = getpass.getpass("Confirm passphrase: ")
+        if pw != pw2:
+            raise ValueError("Passphrases did not match.")
+    return pw
+
+
 def _cmd_lock(args: argparse.Namespace) -> int:
     c = load_container(args.file)
+    pw = args.passphrase
+    if not pw and not args.pq_key and sys.stdin.isatty():
+        pw = _prompt_passphrase_if_tty("Passphrase to lock document (hidden): ", confirm=True)
     locked, pq_key = lock_container(
         c,
         mode=args.mode,
         locked_by=args.by,
-        passphrase=args.passphrase,
+        passphrase=pw,
         hint=args.hint or "",
         create_mlkem_key=args.pq_key,
     )
@@ -327,7 +344,10 @@ def _cmd_unlock(args: argparse.Namespace) -> int:
     priv_b64 = None
     if args.pq_key_file:
         priv_b64 = json.loads(Path(args.pq_key_file).read_text(encoding="utf-8"))["private_pkcs8_b64"]
-    unlocked = unlock_container(c, passphrase=args.passphrase, mlkem_private_pkcs8_b64=priv_b64)
+    pw = args.passphrase
+    if not pw and not priv_b64 and sys.stdin.isatty():
+        pw = _prompt_passphrase_if_tty("Passphrase to unlock document (hidden): ")
+    unlocked = unlock_container(c, passphrase=pw, mlkem_private_pkcs8_b64=priv_b64)
     out = Path(args.output)
     unlocked.save(out)
     print(f"Unlocked -> {out} (title: {unlocked.manifest['title']})")
@@ -889,13 +909,20 @@ def _cmd_providers(args: argparse.Namespace) -> int:
 
 
 def _cmd_keygen(args: argparse.Namespace) -> int:
+    import os
     from .crypto import generate_hybrid_keypair, save_hybrid_keypair
     out = Path(args.output or "~/.config/aidf/signing_key.json").expanduser().resolve()
     if out.exists() and not args.force:
         print(f"Key file already exists: {out} (use --force to overwrite)", file=sys.stderr)
         return 1
+    pw = args.passphrase
+    if not pw and not args.no_passphrase:
+        pw = os.environ.get("AIDF_KEY_PASSPHRASE") or _prompt_passphrase_if_tty(
+            "Passphrase to encrypt signing key (Enter for unencrypted 0600 key): ",
+            confirm=True,
+        )
     kp = generate_hybrid_keypair(label=args.label)
-    saved = save_hybrid_keypair(kp, out, passphrase=args.passphrase)
+    saved = save_hybrid_keypair(kp, out, passphrase=pw)
     pub_path = saved.with_suffix(".pub.json")
     pub_path.write_text(json.dumps({
         "label": kp.label,
@@ -903,7 +930,7 @@ def _cmd_keygen(args: argparse.Namespace) -> int:
         "ecdsa_p256_public_jwk": kp.classical.public_jwk(),
         "slh_dsa_sha2_128f_pk_hex": kp.pq_public_key.hex(),
     }, indent=2) + "\n", encoding="utf-8")
-    print(f"Generated persistent PQ-hybrid signing key ({'encrypted' if args.passphrase else '0600 plaintext'}) -> {saved}")
+    print(f"Generated persistent PQ-hybrid signing key ({'encrypted' if pw else '0600 plaintext'}) -> {saved}")
     print(f"Public identity bundle -> {pub_path}")
     print(f"Use it automatically via: export AIDF_KEY_FILE=\"{saved}\"")
     return 0
@@ -911,6 +938,7 @@ def _cmd_keygen(args: argparse.Namespace) -> int:
 
 def _cmd_serve(args: argparse.Namespace) -> int:
     import os
+    from . import __version__
     if args.key_file:
         os.environ["AIDF_KEY_FILE"] = str(Path(args.key_file).expanduser().resolve())
     demo_file = EXAMPLES_DIR / "atlas_report_2026.aidf.pdf"
@@ -919,7 +947,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     docs_dir = _init_docs_dir(args.docs_dir)
     handler = functools.partial(_AIDFHandler, directory=str(VIEWER_DIR))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), handler)
-    print(f"AIDF v0.3 Web Viewer running at http://127.0.0.1:{args.port}")
+    print(f"AIDF v{__version__} Web Viewer running at http://127.0.0.1:{args.port}")
     print(f"Saved library folder: {docs_dir}")
     if os.environ.get("AIDF_KEY_FILE"):
         print(f"Signing key: {os.environ['AIDF_KEY_FILE']}")
@@ -931,10 +959,11 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(prog="aidf", description="AIDF v0.2 — PQ-Hybrid AI-Native Document Container CLI")
+    from . import __version__
+    parser = argparse.ArgumentParser(prog="aidf", description=f"AIDF v{__version__} — PQ-Hybrid AI-Native Document Container CLI")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_demo = sub.add_parser("demo", help="Generate flagship AIDF v0.2 PQ-hybrid demo .aidf.pdf")
+    p_demo = sub.add_parser("demo", help="Generate flagship AIDF PQ-hybrid demo .aidf.pdf")
     p_demo.add_argument("-o", "--output", default=None)
     p_demo.set_defaults(func=_cmd_demo)
 
@@ -987,7 +1016,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_c2.add_argument("file")
     p_c2.set_defaults(func=_cmd_c2pa)
 
-    p_crt = sub.add_parser("create", help="Create a new AIDF v0.2 Smart Document from text, Markdown, or JSON spec")
+    p_crt = sub.add_parser("create", help="Create a new AIDF Smart Document from text, Markdown, or JSON spec")
     p_crt.add_argument("--title", default="Untitled Smart Document")
     p_crt.add_argument("--author", default="AIDF Author")
     p_crt.add_argument("--body", default=None, help="Inline Markdown or plain text body")
@@ -996,7 +1025,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_crt.add_argument("-o", "--output", default=None)
     p_crt.set_defaults(func=_cmd_create)
 
-    p_cvt = sub.add_parser("convert", help="Convert MD/HTML/TXT/PDF into AIDF v0.2")
+    p_cvt = sub.add_parser("convert", help="Convert MD/HTML/TXT/PDF into AIDF")
     p_cvt.add_argument("input")
     p_cvt.add_argument("-o", "--output", default=None)
     p_cvt.add_argument("--title", default=None)
@@ -1083,11 +1112,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_kg = sub.add_parser("keygen", help="Generate a persistent PQ-hybrid signing keypair (ECDSA P-256 + FIPS 205 SLH-DSA)")
     p_kg.add_argument("-o", "--output", default=None, help="Output path (default: ~/.config/aidf/signing_key.json)")
     p_kg.add_argument("--label", default="My Organization", help="Signer identity label")
-    p_kg.add_argument("--passphrase", default=None, help="Encrypt private key with AES-256-GCM + PBKDF2-SHA256")
+    p_kg.add_argument("--passphrase", default=None, help="Encrypt private key (omit to prompt interactively without exposing in shell history)")
+    p_kg.add_argument("--no-passphrase", action="store_true", help="Write an unencrypted 0600 private key without prompting")
     p_kg.add_argument("--force", action="store_true", help="Overwrite existing key file")
     p_kg.set_defaults(func=_cmd_keygen)
 
-    p_srv = sub.add_parser("serve", help="Start interactive AIDF v0.3 Web Viewer with live editing")
+    p_srv = sub.add_parser("serve", help="Start interactive AIDF Web Viewer with live editing")
     p_srv.add_argument("--port", type=int, default=8765)
     p_srv.add_argument("--docs-dir", default=None, help="Where new/converted/locked files are saved (default: ~/Documents/AIDF)")
     p_srv.add_argument("--key-file", default=None, help="Path to persistent PQ-hybrid signing keypair JSON")

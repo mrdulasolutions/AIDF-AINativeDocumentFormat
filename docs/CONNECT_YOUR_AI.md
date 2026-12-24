@@ -37,42 +37,56 @@ Want your AI to **redesign or rewrite** a document? Click **Copy blueprint** (or
 
 Connecting via **MCP** (Model Context Protocol) lets your AI work straight with the files in your AIDF folder — no copying and pasting.
 
-### Copy-Paste Config
+### Copy-Paste Config (JSON Hosts)
 
-Replace `/FULL/PATH/TO/AIDF-AINativeDocumentFormat` and `/FULL/PATH/TO/YOUR/DOCS` with the real folders on your computer:
+Replace `<ABS_PYTHON3_PATH>`, `<ABS_REPO_PATH>`, and `<ABS_DOCS_DIR>` with exact absolute paths on your computer (GUI apps spawn a thinner `PATH`, so always use the full path to `python3` and include `"cwd"`):
 
 ```json
 {
   "mcpServers": {
     "aidf": {
-      "command": "python3",
+      "command": "<ABS_PYTHON3_PATH>",
       "args": [
         "-m",
         "aidf.cli",
         "mcp",
         "--docs-dir",
-        "/FULL/PATH/TO/YOUR/DOCS"
+        "<ABS_DOCS_DIR>"
       ],
-      "cwd": "/FULL/PATH/TO/AIDF-AINativeDocumentFormat"
+      "cwd": "<ABS_REPO_PATH>"
     }
   }
 }
 ```
 
+### Grok (`~/.grok/config.toml`)
+
+```toml
+[mcp_servers.aidf]
+command = "<ABS_PYTHON3_PATH>"
+args = ["-m", "aidf.cli", "mcp", "--docs-dir", "<ABS_DOCS_DIR>"]
+cwd = "<ABS_REPO_PATH>"
+enabled = true
+```
+
+Verify with `grok mcp doctor aidf` (expects **`handshake OK`** and **`15 tools`**), then start a new Grok session.
+
 > **Tip:** While the AIDF viewer is running, click **+ New → Build with my AI** and copy the ready-made config — it fills in your exact folder paths automatically!
 
-*(On Windows, change `"python3"` to `"python"` or `"py"` if needed.)*
+*(Never print full MCP config files containing live tokens — merge `"aidf"` cleanly and leave other servers untouched. On Windows, use the full path to `python.exe`.)*
 
 ### Where to Paste It
 
 | AI App | Where the config goes |
 |---|---|
-| **Claude Desktop (Mac)** | `~/Library/Application Support/Claude/claude_desktop_config.json` |
+| **Grok** | `~/.grok/config.toml` (confirm `grok mcp doctor aidf` → `handshake OK`, `15 tools`) |
+| **Claude Desktop (Mac)** | `~/Library/Application Support/Claude/claude_desktop_config.json` (create `mcpServers` if missing) |
 | **Claude Desktop (Windows)** | `%APPDATA%\Claude\claude_desktop_config.json` |
-| **Cursor** | Settings → MCP → Add new MCP server (or `~/.cursor/mcp.json`) |
-| **Antigravity / VS Code / Cline / Windsurf** | Open your app's MCP settings JSON and paste the `"aidf"` block under `"mcpServers"` |
+| **Claude Code** | `~/.claude.json` (this holds `mcpServers`, not the Desktop file) |
+| **Cursor** | `~/.cursor/mcp.json` (or Settings → MCP) |
+| **Antigravity / VS Code / Cline / Windsurf** | Open your app's MCP settings JSON and merge `"aidf"` under `"mcpServers"` |
 
-Restart your AI app after saving.
+Restart your AI app (or open a new Grok session) after saving.
 
 ---
 

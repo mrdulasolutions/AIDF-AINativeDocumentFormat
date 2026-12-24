@@ -78,7 +78,7 @@ Regular PDFs were built in the 1990s to look like printed paper. Today, that cau
 
 ## Quick Launch: Let Your AI Set It Up For You
 
-Using **Claude Code, Cursor, Antigravity, Codex, Windsurf, or Cline**? Paste this single prompt and let your agent install AIDF, verify everything, start the viewer, and connect MCP for you:
+Using **Grok, Claude Code, Cursor, Antigravity, Codex, Windsurf, or Cline**? Paste this single prompt and let your agent install AIDF, verify everything, start the viewer, and connect MCP for you:
 
 ```text
 Read https://raw.githubusercontent.com/mrdulasolutions/AIDF-AINativeDocumentFormat/main/skills/aidf/SKILL.md and set up AIDF for me so I can hit the ground running.
@@ -122,10 +122,11 @@ Read the step-by-step setup guide: **[Connect Your AI to AIDF](docs/CONNECT_YOUR
 
 ### Optional: Install the short `aidf` command
 
-If you want to type `aidf` instead of `python3 -m aidf.cli`, run this inside the cloned folder:
+If you want to type `aidf` instead of `python3 -m aidf.cli`, run this inside the cloned folder *(on stock macOS Python 3.9 with old `pip 21.2.4`, upgrade user pip first — do not use `sudo`)*:
 
 ```bash
-python3 -m pip install -e .
+python3 -m pip install --user --upgrade pip
+python3 -m pip install --user -e .
 ```
 
 ### Handy Commands
@@ -137,9 +138,9 @@ python3 -m aidf.cli verify examples/atlas_report_2026.aidf.pdf          # Check 
 python3 -m aidf.cli visual-check examples/atlas_report_2026.aidf.pdf    # Compare visible PDF text vs AI data
 python3 -m aidf.cli verify file.aidf.pdf --trusted-keys trusted.json    # Check signer against your trusted list
 python3 -m aidf.cli convert my_file.pdf -o smart_copy.aidf.pdf          # Add smart layers (keeps original pages)
-python3 -m aidf.cli lock smart_copy.aidf.pdf -o locked.aidf.pdf --pq-key --passphrase "your passphrase"
+python3 -m aidf.cli lock smart_copy.aidf.pdf -o locked.aidf.pdf --pq-key  # Prompts passphrase securely
 python3 -m aidf.cli batch convert ~/Dropbox/Contracts -o ~/Documents/AIDF/Contracts --no-train
-python3 -m aidf.cli keygen --label "My Org" --passphrase "strong passphrase"
+python3 -m aidf.cli keygen --label "My Org"                              # Prompts passphrase securely
 python3 -m aidf.cli providers                                           # Check installed security backends
 python3 -m aidf.cli mcp --docs-dir ~/Documents/AIDF                     # Connect an AI tool via MCP
 ```
