@@ -1094,10 +1094,20 @@ def verify_container(container: AIDFContainer, trusted_keys: Any = None) -> Dict
     checks["state_chain_ok"] = state_ok
     checks["pdf_revisions"] = container.revisions
 
-    # Blockchain Edit Ledger verification (hash chain + every block's PQ-hybrid sig!)
+    # Blockchain Edit Ledger verification (hash chain + manifest hash + head merkle binding + PQ sigs!)
+    ledger_hash_ok = sha256_hex(container.raw_layers["ledger"]) == container.manifest.get("layers", {}).get("ledger", {}).get("sha256")
+    checks["ledger_hash_ok"] = ledger_hash_ok
     ledger_report = verify_ledger(container.ledger, verify_signatures=True)
     checks["ledger"] = ledger_report
-    checks["ledger_ok"] = ledger_report["valid"]
+    checks["ledger_ok"] = ledger_report["valid"] and ledger_hash_ok
+
+    # Bind ledger HEAD merkle_root to provenance merkle_root (prevents swapped-ledger attack!)
+    blocks = container.ledger.get("blocks", [])
+    if container.manifest.get("locked") and "lock" in container.raw_layers:
+        expected_head_mr = sha256_hex(container.raw_layers["lock"])
+        checks["ledger_matches_merkle"] = bool(blocks and blocks[-1].get("merkle_root") == expected_head_mr)
+    else:
+        checks["ledger_matches_merkle"] = bool(blocks and blocks[-1].get("merkle_root") == container.provenance["merkle_root"])
 
     # XMP & PDF/A-4f checks
     xmp_root = container.xmp.get("merkleRoot")
@@ -1114,7 +1124,9 @@ def verify_container(container: AIDFContainer, trusted_keys: Any = None) -> Dict
         and checks["signature_ok"]
         and checks["state_chain_ok"]
         and checks["ledger_ok"]
+        and checks["ledger_matches_merkle"]
         and checks["xmp_matches_merkle"]
+        and checks["claims"]["failed"] == 0
     )
     # `valid` requires BOTH intact contents AND not failing an explicit trusted_keys check
     checks["valid"] = bool(checks["intact"] and (checks["trusted_signer"] is not False))
@@ -1614,11 +1626,17 @@ def redact_container(
             node.pop("figure", None)
             node.pop("formula", None)
 
+    redacted_id_set = set(redacted_ids)
     clm = copy.deepcopy(container.claims)
     clm["entities"] = [
         ent for ent in clm.get("entities", [])
         if not ({t.lower() for t in ent.get("sensitivity", [])} & tag_set)
-        and not any(eid in redacted_ids for eid in ent.get("evidence_nodes", []))
+        and not any(eid in redacted_id_set for eid in ent.get("evidence_nodes", []))
+    ]
+    # Also drop assertions whose evidence nodes were redacted so numeric targets don't leak
+    clm["assertions"] = [
+        ast for ast in clm.get("assertions", [])
+        if not any(eid in redacted_id_set for eid in ast.get("evidence_nodes", []))
     ]
 
     ts = _utc_now()
@@ -1631,7 +1649,34 @@ def redact_container(
         "timestamp": ts,
     })
 
+    # ZERO-LEAKAGE: scrub ALL historical ledger ops touching redacted nodes, then re-chain & re-sign!
     kp = _ensure_hybrid_keypair(keypair, label=f"{container.provenance['signature']['signer']} (redacted)")
+    from .ledger import GENESIS_PREV_HASH, compute_block_hash
+    scrubbed_ledger = copy.deepcopy(container.ledger)
+    prev_h = GENESIS_PREV_HASH
+    for idx, blk in enumerate(scrubbed_ledger.get("blocks", [])):
+        new_ops: List[Dict[str, Any]] = []
+        for op in blk.get("ops", []):
+            if op.get("target") in redacted_id_set:
+                new_ops.append({
+                    "op": op.get("op", "redact"),
+                    "target": op["target"],
+                    "path": op.get("path", "/text"),
+                    "before": "[SCRUBBED]",
+                    "after": "[SCRUBBED]",
+                })
+            else:
+                new_ops.append(op)
+        blk["ops"] = new_ops
+        blk["index"] = idx
+        blk["prev_hash"] = prev_h
+        bh = compute_block_hash(blk)
+        blk["block_hash"] = bh
+        blk["signature"] = hybrid_sign_bytes(f"AIDF-BLOCK-v0.2:{bh}".encode("utf-8"), kp, blk.get("timestamp", ts))
+        prev_h = bh
+    scrubbed_ledger["height"] = len(scrubbed_ledger.get("blocks", []))
+    scrubbed_ledger["head_hash"] = prev_h
+
     new_title = container.manifest["title"] + " [REDACTED]"
     rebuilt = pack_container(
         title=new_title,
@@ -1644,11 +1689,11 @@ def redact_container(
         sources=container.provenance.get("sources"),
         parent_doc_id=container.manifest["doc_id"],
         redaction_history=history,
-        existing_ledger=container.ledger,
+        existing_ledger=scrubbed_ledger,
         created_at=ts,
     )
     new_ledger = append_edit_block(
-        ledger=container.ledger,
+        ledger=scrubbed_ledger,
         merkle_root=rebuilt.provenance["merkle_root"],
         actor_name="AIDF Policy Redactor",
         actor_kind="system",

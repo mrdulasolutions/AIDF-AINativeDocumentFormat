@@ -448,6 +448,11 @@ async function verifyAllInBrowser(layers, rawLayers, pdfBytes) {
     prevB = blk.block_hash;
   }
   if (layers.ledger && layers.ledger.head_hash !== prevB) ledgerOk = false;
+  const isLocked = Boolean(layers.manifest?.locked || layers.lock);
+  const ledgerMatchesMerkle = isLocked
+    ? Boolean(ledgerBlocks.length && rawLayers.lock && ledgerBlocks[ledgerBlocks.length - 1].merkle_root === await sha256Hex(rawLayers.lock))
+    : Boolean(ledgerBlocks.length && ledgerBlocks[ledgerBlocks.length - 1].merkle_root === prov.merkle_root);
+  if (!ledgerMatchesMerkle) ledgerOk = false;
 
   let prevE = "0".repeat(64), stateChainOk = true;
   for (const ev of (layers.state?.events || [])) {
@@ -690,7 +695,7 @@ async function runHybridSearch(query) {
 // 4. Visual Paper Renderer
 // ---------------------------------------------------------------------------
 
-function esc(s) { return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+function esc(s) { return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
 function fmtVal(val, fmt) { if (val === undefined || val === null || val === "") return ""; if (fmt === "currency_m") return `$${Number(val).toFixed(1)}M`; if (fmt === "pct") return `${Number(val).toFixed(1)}%`; return String(val); }
 function friendlyDate(iso) { try { return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch { return iso; } }
 
@@ -1270,7 +1275,7 @@ function renderSummaryTab(root) {
   const scan = state.layers.policy?.security_scan || {};
   const findingCount = (scan.findings || []).length;
   const flaggedSections = new Set((scan.findings || []).map(f => f.node_id)).size;
-  const allGood = v.sigOk && v.merkleOk && v.ledgerOk && v.claimsReport.failed === 0;
+  const allGood = v.sigOk && v.merkleOk && v.ledgerOk && v.stateChainOk && v.claimsReport.failed === 0;
   const heroCls = !allGood ? "is-danger" : (findingCount > 0 ? "has-warning" : "");
   const heroIcon = allGood && findingCount === 0 ? ICONS.check : ICONS.alert;
   const heroTitle = !allGood

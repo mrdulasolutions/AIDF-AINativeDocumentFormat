@@ -330,7 +330,7 @@ def write_hybrid_pdf(
     name_entries: List[Tuple[str, int]] = []
     for ef in embedded_files:
         stream_num = alloc()
-        md5_hex = hashlib.md5(ef.data).hexdigest().upper()
+        md5_hex = hashlib.md5(ef.data).hexdigest().upper()  # MD5 required by ISO 32000 /Params /CheckSum
         subtype = ef.mime_type.replace("/", "#2F")
         mod_date = _pdf_date(ef.mod_date or created_at)
         ef_header = (
@@ -425,6 +425,21 @@ def write_hybrid_pdf(
 # Hybrid PDF Reader (handles full xref chains & incremental updates!)
 # ---------------------------------------------------------------------------
 
+MAX_FLATEDECODE_BYTES = 50 * 1024 * 1024  # 50 MB zip-bomb DoS protection
+
+
+def _safe_zlib_decompress(data: bytes, max_bytes: int = MAX_FLATEDECODE_BYTES) -> bytes:
+    """Decompress FlateDecode stream with strict output size cap."""
+    dobj = zlib.decompressobj()
+    out = dobj.decompress(data, max_bytes + 1)
+    if len(out) > max_bytes or dobj.unconsumed_tail:
+        raise ValueError(f"FlateDecode stream exceeded {max_bytes} byte safety limit.")
+    tail = dobj.flush(max_bytes + 1 - len(out))
+    if len(out) + len(tail) > max_bytes:
+        raise ValueError(f"FlateDecode stream exceeded {max_bytes} byte safety limit.")
+    return out + tail
+
+
 def _parse_xref_and_trailer(pdf_bytes: bytes) -> Tuple[Dict[int, int], Dict[str, str], int]:
     """Walk the xref /Prev chain returning latest object offsets, trailer dict, and /Size."""
     offsets: Dict[int, int] = {}
@@ -514,7 +529,7 @@ def _extract_stream(obj_bytes: bytes) -> Tuple[str, bytes]:
         s_end = obj_bytes.rfind(b"endstream")
         raw = obj_bytes[s_start:s_end].rstrip(b"\r\n")
     if "/FlateDecode" in header:
-        raw = zlib.decompress(raw)
+        raw = _safe_zlib_decompress(raw)
     return header, raw
 
 
@@ -641,7 +656,7 @@ def append_embedded_file_update(
     assert m_prev is not None
     prev_xref = int(m_prev.group(1))
 
-    md5_hex = hashlib.md5(new_data).hexdigest().upper()
+    md5_hex = hashlib.md5(new_data).hexdigest().upper()  # MD5 required by ISO 32000 /Params /CheckSum
     mdate = _pdf_date(mod_date)
     ef_header = (
         f"/Type /EmbeddedFile /Subtype /application#2Fjson "
@@ -735,7 +750,7 @@ def attach_files_non_destructively(
     for ef in embedded_files:
         stream_num = next_obj
         next_obj += 1
-        md5_hex = hashlib.md5(ef.data).hexdigest().upper()
+        md5_hex = hashlib.md5(ef.data).hexdigest().upper()  # MD5 required by ISO 32000 /Params /CheckSum
         subtype = ef.mime_type.replace("/", "#2F")
         mod_date = _pdf_date(ef.mod_date)
         hdr = f"/Type /EmbeddedFile /Subtype /{subtype} /Params << /Size {len(ef.data)} /CheckSum <{md5_hex}> /ModDate ({mod_date}) >>"
@@ -833,7 +848,7 @@ def extract_text_from_pdf(pdf_bytes: bytes) -> List[str]:
             raw = obj_body[s_start:s_end].rstrip(b"\r\n")
         if "/FlateDecode" in header:
             try:
-                raw = zlib.decompress(raw)
+                raw = _safe_zlib_decompress(raw)
             except Exception:
                 continue
         txt = raw.decode("latin-1", errors="ignore")

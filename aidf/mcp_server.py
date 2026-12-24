@@ -198,7 +198,7 @@ TOOLS: List[Dict[str, Any]] = [
             "properties": {
                 "file": {"type": "string"},
                 "output": {"type": "string"},
-                "mode": {"type": "string", "enum": ["human_and_ai", "ai_only", "human_only"], "default": "human_and_ai"},
+                "mode": {"type": "string", "enum": ["human_and_ai", "ai_only"], "default": "human_and_ai"},
                 "passphrase": {"type": "string"},
                 "hint": {"type": "string", "default": ""},
                 "create_mlkem_key": {"type": "boolean", "default": True},
@@ -229,13 +229,16 @@ class AIDFMCPServer:
         self.docs_dir = docs_dir.resolve()
 
     def _resolve_doc(self, name_or_path: str) -> Path:
-        cand = Path(name_or_path)
-        if cand.is_absolute() and cand.exists():
-            return cand
-        in_dir = (self.docs_dir / cand.name).resolve()
-        if in_dir.parent != self.docs_dir:
-            raise PermissionError("Path traversal outside docs directory denied.")
-        return in_dir
+        raw = Path(name_or_path)
+        if raw.is_absolute():
+            candidate = raw.resolve()
+        else:
+            candidate = (self.docs_dir / raw).resolve()
+        try:
+            candidate.relative_to(self.docs_dir)
+        except ValueError as exc:
+            raise PermissionError("Access outside configured --docs-dir is denied.") from exc
+        return candidate
 
     def call_tool(self, name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         if name == "aidf_list_docs":

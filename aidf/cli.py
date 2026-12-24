@@ -345,7 +345,7 @@ def _cmd_state_add(args: argparse.Namespace) -> int:
 
 
 def _cmd_mcp(args: argparse.Namespace) -> int:
-    docs_dir = Path(args.docs_dir) if args.docs_dir else EXAMPLES_DIR
+    docs_dir = _init_docs_dir(args.docs_dir)
     return run_stdio_server(docs_dir)
 
 
@@ -387,6 +387,9 @@ class _AIDFHandler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:
+        if not _is_localhost_host(self.headers.get("Host")):
+            self._send_json(403, {"error": "Invalid Host header (localhost only)."})
+            return
         if self.path == "/api/health":
             from . import __version__
             self._send_json(200, {"status": "ok", "version": __version__, "docs_dir": str(DOCS_DIR)})
@@ -439,7 +442,12 @@ class _AIDFHandler(http.server.SimpleHTTPRequestHandler):
             if not target:
                 self._send_json(404, {"error": "File not found"})
                 return
-            self._send_json(200, export_blueprint(load_container(target)))
+            c_bp = load_container(target)
+            from .locking import is_container_locked
+            if is_container_locked(c_bp):
+                self._send_json(403, {"error": "Document is locked. Unlock before exporting blueprint."})
+                return
+            self._send_json(200, export_blueprint(c_bp))
             return
         if self.path == "/api/mcp-config":
             cfg = {
@@ -710,6 +718,9 @@ class _AIDFHandler(http.server.SimpleHTTPRequestHandler):
                 raw_path = payload.get("path")
                 if raw_path:
                     target = Path(raw_path).expanduser().resolve()
+                    allowed_roots = (DOCS_DIR.resolve(), EXAMPLES_DIR.resolve())
+                    if not any(target == r or r in target.parents for r in allowed_roots):
+                        return self._send_json(403, {"error": "Reveal is restricted to your AIDF library and examples folders."})
                 elif payload.get("file"):
                     target = _resolve_existing_doc(payload["file"]) or DOCS_DIR
                 else:
@@ -986,7 +997,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_lk = sub.add_parser("lock", help="Lock/encrypt a document from humans, AI, or both (AES-256-GCM + ML-KEM-768)")
     p_lk.add_argument("file")
     p_lk.add_argument("-o", "--output", required=True)
-    p_lk.add_argument("--mode", choices=["human_and_ai", "ai_only", "human_only"], default="human_and_ai")
+    p_lk.add_argument("--mode", choices=["human_and_ai", "ai_only"], default="human_and_ai")
     p_lk.add_argument("--passphrase", default=None)
     p_lk.add_argument("--hint", default="")
     p_lk.add_argument("--by", default="Document Owner")

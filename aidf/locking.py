@@ -17,7 +17,7 @@ from .container import (
 )
 from .crypto import HYBRID_SCHEME, HybridKeyPair, generate_hybrid_keypair, sha256_hex
 from .encryption import VALID_LOCK_MODES, build_lock_envelope, unlock_envelope
-from .ledger import append_edit_block
+from .ledger import append_edit_block, create_genesis_ledger
 from .pdf_engine import EmbeddedFile, PageCanvas, build_xmp_metadata, count_pdf_revisions, read_pdf_metadata, write_hybrid_pdf
 
 
@@ -101,12 +101,13 @@ def lock_container(
     ts = _utc_now()
     kp = keypair or generate_hybrid_keypair(label=locked_by)
 
-    # Encrypt every sensitive/content layer AND the original PDF bytes for lossless unlock!
+    # Encrypt every sensitive/content layer (including prior ledger history!) AND original PDF bytes
     to_encrypt: Dict[str, bytes] = {
         "semantic": container.raw_layers["semantic"],
         "claims": container.raw_layers["claims"],
         "index": container.raw_layers["index"],
         "state": container.raw_layers["state"],
+        "ledger": container.raw_layers["ledger"],
         "c2pa": container.raw_layers["c2pa"],
         "original_pdf": container.pdf_bytes,
     }
@@ -162,19 +163,27 @@ def lock_container(
         "security_scan": {"risk_score": 0, "disposition": "clean", "scanner": "aidf-lock-guard-v0.3", "findings": []},
     }
 
-    # Append a lock block onto the blockchain ledger (keeps prior metadata without plaintext!)
+    # ZERO-LEAKAGE: replace plaintext ledger history with a clean single-block lock stub!
+    # The full historical ledger is encrypted inside `encrypted_layers["ledger"]` and `original_pdf`.
     stub_title = container.manifest["title"] if mode == "ai_only" else "Locked Document"
-    new_ledger = append_edit_block(
-        ledger=container.ledger,
+    stub_doc_id = container.manifest["doc_id"] if mode == "ai_only" else f"urn:aidf:locked:{sha256_hex(lock_bytes)[:32]}"
+    new_ledger = create_genesis_ledger(
+        doc_id=stub_doc_id,
         merkle_root=sha256_hex(lock_bytes),
-        actor_name=locked_by,
-        actor_kind="human",
-        action=f"document.lock.{mode}",
-        reason=f"Encrypted document ({mode}) with {lock_env['scheme']}",
-        ops=[{"op": "seal", "target": "document", "path": "/lock", "before": "unlocked", "after": mode}],
         keypair=kp,
-        timestamp=ts,
+        created_at=ts,
+        author_name=locked_by if mode == "ai_only" else "Document Owner",
+        aidf_version="0.3.0",
+        reason=f"Encrypted document ({mode}) with {lock_env['scheme']}; prior edit history is encrypted.",
     )
+    new_ledger["blocks"][0]["action"] = f"document.lock.{mode}"
+    new_ledger["blocks"][0]["ops"] = [{"op": "seal", "target": "document", "path": "/lock", "before": "unlocked", "after": mode}]
+    from .ledger import compute_block_hash
+    from .crypto import hybrid_sign_bytes
+    bh = compute_block_hash(new_ledger["blocks"][0])
+    new_ledger["blocks"][0]["block_hash"] = bh
+    new_ledger["blocks"][0]["signature"] = hybrid_sign_bytes(f"AIDF-BLOCK-v0.2:{bh}".encode("utf-8"), kp, ts)
+    new_ledger["head_hash"] = bh
 
     sem_b = _json_bytes(stub_semantic)
     clm_b = _json_bytes(stub_claims)
@@ -191,6 +200,13 @@ def lock_container(
     manifest["lock_mode"] = mode
     manifest["lock_scheme"] = lock_env["scheme"]
     manifest["lock_hint"] = hint
+    if mode in ("human_and_ai", "human_only"):
+        manifest["authors"] = ["Locked"]
+        manifest["sensitivity_tags"] = []
+        manifest["parent_doc_id"] = None
+        manifest["preserved_original_layout"] = False
+        manifest.pop("original_pdf_prefix_len", None)
+        manifest.pop("original_pdf_sha256", None)
 
     layer_payloads = {
         "semantic": sem_b,

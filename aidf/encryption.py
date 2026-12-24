@@ -114,7 +114,7 @@ def generate_mlkem768_keypair(label: str = "aidf-pq-recipient") -> Dict[str, Any
     return kp
 
 
-def _mlkem768_wrap_cek(cek32: bytes, recipient_spki_b64: str) -> Dict[str, str]:
+def _mlkem768_wrap_cek(cek32: bytes, recipient_spki_b64: str, aad: bytes = b"aidf-lock:default:mlkem") -> Dict[str, str]:
     script = """
     const c = require("node:crypto");
     const d = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
@@ -122,6 +122,7 @@ def _mlkem768_wrap_cek(cek32: bytes, recipient_spki_b64: str) -> Dict[str, str]:
     const { sharedKey, ciphertext } = c.encapsulate(pub);
     const iv = c.randomBytes(12);
     const cipher = c.createCipheriv("aes-256-gcm", sharedKey, iv);
+    if (d.aad) cipher.setAAD(Buffer.from(d.aad, "base64"));
     const ct = Buffer.concat([cipher.update(Buffer.from(d.cek, "base64")), cipher.final()]);
     const tag = cipher.getAuthTag();
     console.log(JSON.stringify({
@@ -136,18 +137,20 @@ def _mlkem768_wrap_cek(cek32: bytes, recipient_spki_b64: str) -> Dict[str, str]:
     out = _node_crypto(script, {
         "spki": recipient_spki_b64,
         "cek": base64.b64encode(cek32).decode("ascii"),
+        "aad": base64.b64encode(aad).decode("ascii") if aad else "",
     })
     out["recipient_spki_b64"] = recipient_spki_b64
     return out
 
 
-def _mlkem768_unwrap_cek(wrapped: Dict[str, str], private_pkcs8_b64: str) -> bytes:
+def _mlkem768_unwrap_cek(wrapped: Dict[str, str], private_pkcs8_b64: str, aad: bytes = b"aidf-lock:default:mlkem") -> bytes:
     script = """
     const c = require("node:crypto");
     const d = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
     const priv = c.createPrivateKey({ key: Buffer.from(d.pkcs8, "base64"), format: "der", type: "pkcs8" });
     const sharedKey = c.decapsulate(priv, Buffer.from(d.kem_ct, "base64"));
     const decipher = c.createDecipheriv("aes-256-gcm", sharedKey, Buffer.from(d.iv, "base64"));
+    if (d.aad) decipher.setAAD(Buffer.from(d.aad, "base64"));
     decipher.setAuthTag(Buffer.from(d.tag, "base64"));
     const cek = Buffer.concat([decipher.update(Buffer.from(d.ct, "base64")), decipher.final()]);
     console.log(JSON.stringify({ cek_b64: cek.toString("base64") }));
@@ -158,8 +161,28 @@ def _mlkem768_unwrap_cek(wrapped: Dict[str, str], private_pkcs8_b64: str) -> byt
         "iv": wrapped["iv_b64"],
         "ct": wrapped["ct_b64"],
         "tag": wrapped["tag_b64"],
+        "aad": base64.b64encode(aad).decode("ascii") if aad else "",
     })
     return base64.b64decode(res["cek_b64"])
+
+
+def _envelope_seal_digest(envelope: Dict[str, Any]) -> str:
+    """Compute canonical digest binding mode, scheme, metadata, wrapped_keys, AND all ciphertexts."""
+    layer_hashes = {
+        lname: sha256_hex(json.dumps(env, sort_keys=True).encode("utf-8"))
+        for lname, env in sorted((envelope.get("encrypted_layers") or {}).items())
+    }
+    return sha256_hex(json.dumps({
+        "seal_version": 2,
+        "mode": envelope.get("mode"),
+        "scheme": envelope.get("scheme"),
+        "locked_by": envelope.get("locked_by", ""),
+        "locked_at": envelope.get("locked_at", ""),
+        "hint": envelope.get("hint", ""),
+        "kdf": envelope.get("kdf"),
+        "wrapped_keys": envelope.get("wrapped_keys", {}),
+        "layer_hashes": layer_hashes,
+    }, sort_keys=True).encode("utf-8"))
 
 
 def build_lock_envelope(
@@ -230,7 +253,8 @@ def build_lock_envelope(
         recipient_mlkem_spki_b64 = generated_pq_key["public_spki_b64"]
 
     if recipient_mlkem_spki_b64:
-        envelope["wrapped_keys"]["ml_kem_768"] = _mlkem768_wrap_cek(cek, recipient_mlkem_spki_b64)
+        mlkem_aad = f"aidf-lock:{mode}:mlkem".encode("utf-8")
+        envelope["wrapped_keys"]["ml_kem_768"] = _mlkem768_wrap_cek(cek, recipient_mlkem_spki_b64, aad=mlkem_aad)
         methods.insert(0, "ml-kem-768")
 
     envelope["scheme"] = "+".join(methods + ["aes-256-gcm"])
@@ -239,16 +263,32 @@ def build_lock_envelope(
         aad = f"aidf-layer:{mode}:{lname}".encode("utf-8")
         envelope["encrypted_layers"][lname] = _aes256_gcm_encrypt(cek, raw, aad=aad)
 
-    # Seal the lock envelope itself with a PQ-hybrid signature (ECDSA + FIPS 205 SLH-DSA)
+    # Seal the ENTIRE lock envelope (all ciphertexts, wrapped keys, hint, locked_by) with PQ-hybrid sig
+    envelope["seal_version"] = 2
     kp = keypair or generate_hybrid_keypair(label=locked_by)
-    envelope_digest = sha256_hex(json.dumps({
-        "mode": mode,
-        "scheme": envelope["scheme"],
-        "layers": sorted(envelope["encrypted_layers"].keys()),
-        "locked_at": ts,
-    }, sort_keys=True).encode("utf-8"))
-    envelope["seal_signature"] = hybrid_sign_bytes(f"AIDF-LOCK-v0.3:{envelope_digest}".encode("utf-8"), kp, ts)
+    envelope_digest = _envelope_seal_digest(envelope)
+    envelope["seal_signature"] = hybrid_sign_bytes(f"AIDF-LOCK-v2:{envelope_digest}".encode("utf-8"), kp, ts)
     return envelope, generated_pq_key
+
+
+def verify_lock_seal(envelope: Dict[str, Any]) -> bool:
+    """Verify the PQ-hybrid seal_signature on a lock envelope (catches tampered hint/keys/ciphertexts)."""
+    sig = envelope.get("seal_signature")
+    if not sig:
+        return False
+    from .crypto import hybrid_verify_signature
+    if envelope.get("seal_version") == 2:
+        digest = _envelope_seal_digest(envelope)
+        msg = f"AIDF-LOCK-v2:{digest}".encode("utf-8")
+    else:
+        digest = sha256_hex(json.dumps({
+            "mode": envelope.get("mode"),
+            "scheme": envelope.get("scheme"),
+            "layers": sorted((envelope.get("encrypted_layers") or {}).keys()),
+            "locked_at": envelope.get("locked_at"),
+        }, sort_keys=True).encode("utf-8"))
+        msg = f"AIDF-LOCK-v0.3:{digest}".encode("utf-8")
+    return bool(hybrid_verify_signature(msg, sig)["hybrid_ok"])
 
 
 def unlock_envelope(
@@ -257,7 +297,10 @@ def unlock_envelope(
     mlkem_private_pkcs8_b64: Optional[str] = None,
     passkey_kek_b64: Optional[str] = None,
 ) -> Dict[str, bytes]:
-    """Decrypt all locked AIDF layers using passphrase, ML-KEM-768 key, or WebAuthn Passkey PRF KEK."""
+    """Verify envelope seal, then decrypt all locked AIDF layers."""
+    if envelope.get("seal_signature") and not verify_lock_seal(envelope):
+        raise ValueError("Lock envelope seal signature failed — file or lock metadata was tampered with.")
+
     mode = envelope["mode"]
     wk = envelope.get("wrapped_keys", {})
     cek: Optional[bytes] = None
@@ -270,7 +313,8 @@ def unlock_envelope(
             raise ValueError("Passkey / YubiKey did not match this document's lock.") from exc
     elif mlkem_private_pkcs8_b64 and "ml_kem_768" in wk:
         try:
-            cek = _mlkem768_unwrap_cek(wk["ml_kem_768"], mlkem_private_pkcs8_b64)
+            mlkem_aad = f"aidf-lock:{mode}:mlkem".encode("utf-8")
+            cek = _mlkem768_unwrap_cek(wk["ml_kem_768"], mlkem_private_pkcs8_b64, aad=mlkem_aad)
         except Exception as exc:
             raise ValueError("Invalid ML-KEM-768 post-quantum private key.") from exc
     elif passphrase and "passphrase" in wk:

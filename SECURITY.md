@@ -21,5 +21,5 @@ Plain-English guide to what AIDF protects today — and what it does **not** cla
 1. **Policy switches are not magic locks**: Only `allow_read`, `allow_rag_index`, `allow_edit`, `allow_summarize`, and `allow_extract` are enforced inside AIDF's MCP server and SDK. Flags like `allow_train` ("do not train") and `allow_external_egress` ("keep local") are polite metadata tags for compliant tools — **lock (encrypt) the file** if you need real privacy.
 2. **"Smart data only" lock mode**: Encrypts AI layers while leaving visual pages readable. It does **not** stop screenshots, OCR, or copy-paste.
 3. **Key custody**: Without `aidf keygen` / `AIDF_KEY_FILE`, demo commands create throwaway keys. For regulated enterprises, plug in hardware KMS/HSM custody (see [docs/ENTERPRISE.md](docs/ENTERPRISE.md)).
-4. **No third-party audit yet**: This v0.3.0 beta reference implementation has **not** had an independent external cryptographic audit yet.
+4. **No third-party audit yet**: This v0.3.0 beta reference implementation has **not** had an independent external cryptographic audit yet. Pure-Python `SLH-DSA` signing is hash-based (no ECDSA big-int nonce timing leak), though not formally side-channel audited.
 5. **Keep secrets out of Git**: Never commit personal PDFs, `library/`, signing keys, or `*.pqkey.json` recovery keys.

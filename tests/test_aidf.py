@@ -805,6 +805,67 @@ class TestAIDFv02(unittest.TestCase):
             if old_env is not None:
                 os.environ["AIDF_ALLOW_PURE_PYTHON_ECDSA"] = old_env
 
+    def test_red_team_regression_fixes(self) -> None:
+        import zlib
+        from aidf.encryption import verify_lock_seal
+        from aidf.locking import lock_container, unlock_container
+        from aidf.pdf_engine import _safe_zlib_decompress
+
+        c, _ = build_demo_document()
+        pii_node = next(n for n in c.semantic["nodes"] if "pii" in (n.get("sensitivity") or []))
+        secret = "SUPER_SECRET_SSN_123-45-6789"
+        c_edited = edit_container_node(c, pii_node["id"], {"text": secret}, actor_name="Alice", reason="temp")
+
+        # 1. Locked document MUST NOT leak edited secrets in ledger OR manifest metadata!
+        locked, _ = lock_container(c_edited, mode="human_and_ai", passphrase="pw")
+        self.assertNotIn(secret.encode("utf-8"), locked.raw_layers["ledger"])
+        self.assertNotIn(secret, json.dumps(locked.ledger))
+        self.assertEqual(locked.manifest["authors"], ["Locked"])
+        self.assertEqual(locked.manifest["sensitivity_tags"], [])
+        # Unlock restores exact original document with history intact!
+        ul = unlock_container(locked, passphrase="pw")
+        self.assertIn(secret, json.dumps(ul.ledger))
+
+        # 2. Redacted document MUST NOT leak prior edited secrets in ledger!
+        red = redact_container(c_edited, tags=["pii"])
+        self.assertNotIn(secret.encode("utf-8"), red.raw_layers["ledger"])
+        self.assertNotIn(secret, json.dumps(red.ledger))
+        self.assertTrue(verify_container(red)["intact"])
+
+        # 3. MCP server MUST block absolute paths outside docs_dir!
+        with tempfile.TemporaryDirectory() as tmp1, tempfile.TemporaryDirectory() as tmp2:
+            outside_pdf = Path(tmp2) / "outside.aidf.pdf"
+            c.save(outside_pdf)
+            srv = AIDFMCPServer(Path(tmp1))
+            resp = srv.handle_request({
+                "jsonrpc": "2.0", "id": 99, "method": "tools/call",
+                "params": {"name": "aidf_inspect", "arguments": {"file": str(outside_pdf)}},
+            })
+            self.assertTrue(resp["result"]["isError"])
+
+        # 4. Swapped-ledger attack MUST FAIL verify_container()!
+        other, _ = build_demo_document()
+        c_swap = load_container(c.pdf_bytes)
+        c_swap.ledger = other.ledger
+        c_swap.raw_layers["ledger"] = other.raw_layers["ledger"]
+        swap_rep = verify_container(c_swap)
+        self.assertFalse(swap_rep["ledger_hash_ok"])
+        self.assertFalse(swap_rep["intact"])
+        self.assertFalse(swap_rep["valid"])
+
+        # 5. Lock envelope seal catches tampered hint / ciphertext!
+        lock_env = json.loads(locked.raw_layers["lock"].decode("utf-8"))
+        self.assertEqual(lock_env["seal_version"], 2)
+        self.assertTrue(verify_lock_seal(lock_env))
+        tampered_env = json.loads(json.dumps(lock_env))
+        tampered_env["hint"] = "Evil tampered hint"
+        self.assertFalse(verify_lock_seal(tampered_env))
+
+        # 6. FlateDecode zip-bomb cap rejects oversized streams!
+        bomb = zlib.compress(b"A" * 200_000)
+        with self.assertRaises(ValueError):
+            _safe_zlib_decompress(bomb, max_bytes=10_000)
+
 
 if __name__ == "__main__":
     unittest.main()
