@@ -118,6 +118,8 @@ def build_ai_report(
     all_locks_ok = bool(ver["merkle_ok"] and ver["ecdsa_ok"] and ver["pq_ok"] and ver["ledger_ok"] and clm["failed"] == 0)
     if not all_locks_ok:
         verdict = "verification_failed"
+    elif ver.get("trusted_signer") is False:
+        verdict = "untrusted_signer"
         headline = "Something needs a closer look — one or more verification checks failed."
     elif findings:
         verdict = "real_with_warnings"
@@ -292,7 +294,14 @@ def build_ai_report(
         "extraction_allowed": extract_allowed,
         "trust": {
             "overall_valid": ver["valid"],
+            "intact": ver["intact"],
+            "trusted_signer": ver["trusted_signer"],
+            "trusted_signer_label": ver.get("trusted_signer_label"),
+            "signer_status": ver["signer_status"],
+            "metadata_signed": ver["metadata_signed"],
             "signer": ver.get("signer"),
+            "trust_tier": ver.get("trust_tier"),
+            "signed_at": ver.get("signed_at"),
             "signature_scheme": ver.get("signature_scheme"),
             "ecdsa_ok": ver["ecdsa_ok"],
             "quantum_safe_ok": ver["pq_ok"],

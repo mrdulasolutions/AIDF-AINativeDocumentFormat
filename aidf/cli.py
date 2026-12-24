@@ -126,12 +126,15 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
 
 def _cmd_verify(args: argparse.Namespace) -> int:
     c = load_container(args.file)
-    report = verify_container(c)
+    report = verify_container(c, trusted_keys=args.trusted_keys)
     if args.json:
         print(json.dumps(report, indent=2))
         return 0 if report["valid"] else 1
 
     print(f"Overall Valid:       {'PASS' if report['valid'] else 'FAIL'}")
+    print(f"  Intact (tamper):   {'PASS' if report['intact'] else 'FAIL'}")
+    print(f"  Signer Trust:      {report['signer_status'].upper()}" + (f" ({report['trusted_signer_label']})" if report.get("trusted_signer_label") else " (self-signed — pass --trusted-keys to verify identity)" if report["trusted_signer"] is None else ""))
+    print(f"  Metadata Signed:   {'PASS (signer/trust_tier/signed_at)' if report['metadata_signed'] else 'LEGACY (metadata unsigned)'}")
     print(f"  Manifest Hashes:   {'PASS' if report['manifest_hashes_ok'] else 'FAIL'}")
     print(f"  Merkle Root:       {'PASS' if report['merkle_ok'] else 'FAIL'} ({report['merkle_root_actual'][:16]}...)")
     print(f"  ECDSA P-256 Sig:   {'PASS' if report['ecdsa_ok'] else 'FAIL'}")
@@ -834,12 +837,15 @@ def _cmd_batch(args: argparse.Namespace) -> int:
 
 
 def _cmd_providers(args: argparse.Namespace) -> int:
+    from .crypto import get_ecdsa_signing_backend
     from .key_providers import AVAILABLE_PROVIDERS, probe_enterprise_capabilities
     info = probe_enterprise_capabilities()
+    ecdsa_backend = get_ecdsa_signing_backend()
     if args.json:
-        print(json.dumps({"providers": AVAILABLE_PROVIDERS, **info}, indent=2))
+        print(json.dumps({"providers": AVAILABLE_PROVIDERS, "ecdsa_signing_backend": ecdsa_backend, **info}, indent=2))
         return 0
     print(f"AIDF Enterprise Crypto Probe")
+    print(f"  ECDSA P-256 Signing (const-time)  : {ecdsa_backend}")
     print(f"  Local AES-256-GCM + PBKDF2-SHA256 : READY (built-in)")
     print(f"  System OpenSSL                    : {info['system_openssl'] or 'not found'}")
     print(f"  Node OpenSSL (FIPS 203/205 PQ)    : {info['node_openssl'] or 'not found'} ({'PQ READY' if info['openssl35_pq_available'] else 'upgrade to Node 24+'})")
@@ -906,6 +912,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     p_ver = sub.add_parser("verify", help="Verify ECDSA + PQ SLH-DSA + Merkle + Blockchain Ledger + PDF/A-4f + Claims")
     p_ver.add_argument("file")
+    p_ver.add_argument("--trusted-keys", default=None, help="JSON file with trusted signer public keys (separates intact vs trusted_signer)")
     p_ver.add_argument("--json", action="store_true")
     p_ver.set_defaults(func=_cmd_verify)
 

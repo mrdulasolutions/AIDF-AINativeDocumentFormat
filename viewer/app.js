@@ -386,8 +386,22 @@ async function verifySlhDsa(msgBytes, sig, pk) {
   } catch { return false; }
 }
 
+async function buildSigEnvelopeMessage(rawBytes, sigObj) {
+  const env = {
+    domain: "aidf-sig-v2",
+    msg_sha256: await sha256Hex(rawBytes),
+    scheme: sigObj.scheme || "ecdsa-p256+slh-dsa-sha2-128f",
+    signer: sigObj.signer || "",
+    trust_tier: sigObj.trust_tier || "",
+    signed_at: sigObj.signed_at || "",
+  };
+  return new TextEncoder().encode("aidf-sig-v2:" + canonicalJson(env));
+}
+
 async function verifyHybridSig(messageStr, sigObj) {
-  const msgBytes = new TextEncoder().encode(messageStr);
+  const rawBytes = new TextEncoder().encode(messageStr);
+  const metadataSigned = sigObj?.sig_version === 2;
+  const msgBytes = metadataSigned ? await buildSigEnvelopeMessage(rawBytes, sigObj) : rawBytes;
   let ecdsaOk = false;
   try {
     const key = await crypto.subtle.importKey("jwk", sigObj.public_key_jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
@@ -397,7 +411,7 @@ async function verifyHybridSig(messageStr, sigObj) {
   if (sigObj.post_quantum?.algorithm === "SLH-DSA-SHA2-128f") {
     pqOk = await verifySlhDsa(msgBytes, b64ToBytes(sigObj.post_quantum.signature_b64), hexToBytes(sigObj.post_quantum.public_key_hex));
   }
-  return { ecdsaOk, pqOk, hybridOk: ecdsaOk && pqOk };
+  return { ecdsaOk, pqOk, hybridOk: ecdsaOk && pqOk, metadataSigned };
 }
 
 async function verifyAllInBrowser(layers, rawLayers, pdfBytes) {
@@ -454,6 +468,7 @@ async function verifyAllInBrowser(layers, rawLayers, pdfBytes) {
 
   return {
     merkleOk, recomputedRoot, ecdsaOk: sigRes.ecdsaOk, pqOk: sigRes.pqOk, sigOk: sigRes.hybridOk,
+    metadataSigned: sigRes.metadataSigned,
     ledgerOk, ledgerResults, stateChainOk,
     claimsReport: evaluateClaimsClient(layers.semantic, layers.claims),
     pdfaChecks,
@@ -1261,13 +1276,13 @@ function renderSummaryTab(root) {
   const heroTitle = !allGood
     ? "Verification check needs attention"
     : (findingCount > 0
-      ? `Authentic — ${flaggedSections} risky spot${flaggedSections === 1 ? "" : "s"} blocked`
-      : "Authentic and safe to read");
+      ? `Intact — ${flaggedSections} risky spot${flaggedSections === 1 ? "" : "s"} blocked`
+      : "Intact — no tampering detected");
   const heroDesc = !allGood
     ? "One of the integrity checks failed. Open Trust for details."
     : (findingCount > 0
-      ? "Both locks and math checks passed. A sneaky message trying to trick AI was isolated."
-      : "Digital locks, math checks, and edit history all passed with zero issues.");
+      ? "Seals and math checks passed (self-signed — signer identity not checked against a trusted list). A sneaky AI prompt was isolated."
+      : "Seals, math checks, and edit history all passed (self-signed — check signer keys for identity trust).");
 
   const clm = v.claimsReport;
   const blocks = state.layers.ledger?.height || 0;
@@ -1285,8 +1300,8 @@ function renderSummaryTab(root) {
     <div class="stat-grid">
       <button class="stat-tile ${v.sigOk && v.merkleOk ? "ok" : "danger"}" data-go="trust">
         <div class="stat-k"><span class="status-dot"></span>Signature Lock</div>
-        <div class="stat-v">${v.sigOk && v.merkleOk ? "Verified" : "Issue"}</div>
-        <div class="stat-hint">Protected now and against quantum computers.</div>
+        <div class="stat-v">${v.sigOk && v.merkleOk ? "Intact" : "Issue"}</div>
+        <div class="stat-hint">${v.sigOk && v.merkleOk ? (v.metadataSigned ? "Self-signed · Signer metadata sealed." : "Legacy seal · Metadata unsigned.") : "Seal check failed."}</div>
       </button>
 
       <button class="stat-tile ${clm.total === 0 ? "neutral" : (clm.failed === 0 ? "ok" : "danger")}" data-go="trust">

@@ -54,10 +54,13 @@ TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "aidf_verify",
-        "description": "Verify ECDSA P-256 + FIPS 205 SLH-DSA post-quantum signatures, Merkle root, blockchain ledger, PDF/A-4f checks, and computable claims.",
+        "description": "Verify ECDSA P-256 + FIPS 205 SLH-DSA post-quantum signatures, bound signer metadata, optional trusted_keys allowlist, Merkle root, blockchain ledger, PDF/A-4f checks, and computable claims.",
         "inputSchema": {
             "type": "object",
-            "properties": {"file": {"type": "string"}},
+            "properties": {
+                "file": {"type": "string"},
+                "trusted_keys_file": {"type": "string", "description": "Optional path to JSON file of trusted signer public keys"},
+            },
             "required": ["file"],
         },
     },
@@ -357,10 +360,14 @@ class AIDFMCPServer:
             }
 
         if name == "aidf_verify":
-            rep = verify_container(c)
+            rep = verify_container(c, trusted_keys=args.get("trusted_keys_file"))
             # Compact heavy per-block details
             return {
                 "valid": rep["valid"],
+                "intact": rep["intact"],
+                "trusted_signer": rep["trusted_signer"],
+                "signer_status": rep["signer_status"],
+                "metadata_signed": rep["metadata_signed"],
                 "merkle_ok": rep["merkle_ok"],
                 "ecdsa_ok": rep["ecdsa_ok"],
                 "pq_ok": rep["pq_ok"],

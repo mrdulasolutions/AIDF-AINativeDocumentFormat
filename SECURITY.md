@@ -3,7 +3,8 @@
 Plain-English guide to what AIDF protects today — and what it does **not** claim to protect. For technical definitions, see [docs/GLOSSARY.md](docs/GLOSSARY.md) and [docs/TECH_DEEP_DIVE.md](docs/TECH_DEEP_DIVE.md).
 
 ## What AIDF protects
-- **Tamper detection & signer checks**: Dual signatures combining standard `ECDSA-P256-SHA256` and post-quantum **NIST FIPS 205 `SLH-DSA-SHA2-128f`**, cross-verified against OpenSSL 3.5 (Node.js 24).
+- **Tamper detection & bound signer metadata (`sig_version: 2`)**: Dual signatures combining **constant-time** `ECDSA-P256-SHA256` (via `cryptography` or OpenSSL in Node.js — pure-Python ECDSA signing is disabled by default to prevent timing side-channels) and post-quantum **NIST FIPS 205 `SLH-DSA-SHA2-128f`**. Every v2 signature binds `signer`, `trust_tier`, `signed_at`, `scheme`, and the payload hash so tampering with those fields invalidates both seals.
+- **Intact vs. Trusted Signer separation**: `verify_container(..., trusted_keys=...)` and `aidf verify --trusted-keys <pub.json>` report `intact` separately from `trusted_signer` (`trusted` / `untrusted` / `unverified_self_signed`). Without a trusted-key allowlist, a valid seal proves the bytes weren't altered — **not** who created them.
 - **Tamper-evident edit history**: SHA-256 hash-chained ledger (`aidf/ledger.json`) with a dual signature on every edit block.
 - **Real confidentiality (when Locked)**: `AES-256-GCM` encryption with keys derived via:
   - `PBKDF2-HMAC-SHA256` (200,000 iterations) from a passphrase,

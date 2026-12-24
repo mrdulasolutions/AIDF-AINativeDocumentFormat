@@ -141,8 +141,93 @@ def generate_keypair(seed: Optional[bytes] = None, label: str = "aidf-author") -
     return KeyPair(private_d=d, public_x=pub[0], public_y=pub[1], label=label)
 
 
+def _normalize_low_s(raw64: bytes) -> bytes:
+    """Canonical low-S ECDSA P-256 signature normalization (IEEE P1363 64 bytes)."""
+    r = int.from_bytes(raw64[:32], "big")
+    s = int.from_bytes(raw64[32:], "big")
+    if s > _N // 2:
+        s = _N - s
+    return r.to_bytes(32, "big") + s.to_bytes(32, "big")
+
+
+def get_ecdsa_signing_backend() -> str:
+    """Return the active constant-time ECDSA P-256 signing backend."""
+    import importlib.util
+    import shutil
+    try:
+        if importlib.util.find_spec("cryptography") is not None:
+            return "cryptography"
+    except (ModuleNotFoundError, ValueError):
+        pass
+    if shutil.which("node"):
+        return "openssl-node"
+    return "unavailable"
+
+
+def _sign_ecdsa_cryptography(message: bytes, keypair: KeyPair) -> str:
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+
+    priv = ec.derive_private_key(keypair.private_d, ec.SECP256R1())
+    der_sig = priv.sign(message, ec.ECDSA(hashes.SHA256()))
+    r, s = decode_dss_signature(der_sig)
+    raw64 = r.to_bytes(32, "big") + s.to_bytes(32, "big")
+    return _normalize_low_s(raw64).hex()
+
+
+def _sign_ecdsa_openssl_node(message: bytes, keypair: KeyPair) -> str:
+    import subprocess
+    script = (
+        'const c = require("node:crypto");'
+        'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8"));'
+        'const key = c.createPrivateKey({ key: d.jwk, format: "jwk" });'
+        'const sig = c.sign("sha256", Buffer.from(d.msg, "base64"), { key, dsaEncoding: "ieee-p1363" });'
+        'console.log(sig.toString("hex"));'
+    )
+    proc = subprocess.run(
+        ["node", "-e", script],
+        input=json.dumps({
+            "jwk": keypair.private_jwk(),
+            "msg": base64.b64encode(message).decode("ascii"),
+        }),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    raw64 = bytes.fromhex(proc.stdout.strip())
+    if len(raw64) != 64:
+        raise RuntimeError(f"Unexpected ECDSA P-256 signature length from OpenSSL: {len(raw64)}")
+    return _normalize_low_s(raw64).hex()
+
+
 def sign_bytes(message: bytes, keypair: KeyPair) -> str:
-    """Sign message with ECDSA P-256 SHA-256, returning IEEE P1363 raw 64-byte hex."""
+    """Sign message with constant-time ECDSA P-256 SHA-256 (cryptography or OpenSSL via Node).
+
+    Pure-Python ECDSA signing leaks timing information about secret nonces and is
+    disabled by default. Set `AIDF_ALLOW_PURE_PYTHON_ECDSA=1` only for isolated offline
+    tests without OpenSSL/cryptography.
+    """
+    import os
+    import warnings
+
+    backend = get_ecdsa_signing_backend()
+    if backend == "cryptography":
+        return _sign_ecdsa_cryptography(message, keypair)
+    if backend == "openssl-node":
+        return _sign_ecdsa_openssl_node(message, keypair)
+
+    if os.environ.get("AIDF_ALLOW_PURE_PYTHON_ECDSA") != "1":
+        raise RuntimeError(
+            "Constant-time ECDSA signing requires `cryptography` (pip install 'aidf[enterprise]') "
+            "or Node.js (OpenSSL). Pure-Python ECDSA signing is disabled due to timing side-channel risk."
+        )
+    warnings.warn(
+        "Using non-constant-time pure-Python ECDSA signing (AIDF_ALLOW_PURE_PYTHON_ECDSA=1). "
+        "Do not use for signing services.",
+        RuntimeWarning,
+        stacklevel=2,
+    )
     z_bytes = hashlib.sha256(message).digest()
     z = int.from_bytes(z_bytes, "big")
     k = _deterministic_k(keypair.private_d, z_bytes)
@@ -157,10 +242,7 @@ def sign_bytes(message: bytes, keypair: KeyPair) -> str:
         if s == 0:
             k = (k + 1) % _N or 1
             continue
-        # Low-S normalization (clean canonical form; valid in WebCrypto/OpenSSL)
-        if s > _N // 2:
-            s = _N - s
-        return (r.to_bytes(32, "big") + s.to_bytes(32, "big")).hex()
+        return _normalize_low_s(r.to_bytes(32, "big") + s.to_bytes(32, "big")).hex()
 
 
 def verify_signature(message: bytes, sig_hex: str, public_jwk: Dict[str, Any]) -> bool:
@@ -401,18 +483,97 @@ def load_default_signing_keypair(label: str = "aidf-author") -> Optional[HybridK
     return None
 
 
-def hybrid_sign_bytes(message: bytes, keypair: HybridKeyPair, signed_at: str) -> Dict[str, Any]:
-    """Produce a dual classical + post-quantum signature object."""
+def build_signature_envelope_message(message: bytes, sig_meta: Dict[str, Any]) -> bytes:
+    """Bind signer identity fields and payload hash into the canonical bytes that get signed."""
+    env = {
+        "domain": "aidf-sig-v2",
+        "msg_sha256": sha256_hex(message),
+        "scheme": sig_meta.get("scheme", HYBRID_SCHEME),
+        "signer": sig_meta.get("signer", ""),
+        "trust_tier": sig_meta.get("trust_tier", ""),
+        "signed_at": sig_meta.get("signed_at", ""),
+    }
+    return b"aidf-sig-v2:" + canonical_json(env)
+
+
+def load_trusted_keys(source: Any) -> List[Dict[str, Any]]:
+    """Load an allowlist of trusted public key entries from a file path, dict, or list."""
+    from pathlib import Path
+    if source is None:
+        return []
+    if isinstance(source, (str, Path)):
+        raw = json.loads(Path(source).expanduser().read_text(encoding="utf-8"))
+    else:
+        raw = source
+    if isinstance(raw, dict):
+        if "trusted_keys" in raw and isinstance(raw["trusted_keys"], list):
+            return list(raw["trusted_keys"])
+        return [raw]
+    if isinstance(raw, list):
+        return list(raw)
+    raise ValueError("trusted_keys must be a JSON file path, dict, or list of public key dicts.")
+
+
+def match_trusted_signer(sig_obj: Dict[str, Any], trusted_keys: Optional[List[Dict[str, Any]]]) -> Optional[Dict[str, Any]]:
+    """Return the matching trusted-key entry if BOTH ECDSA and SLH-DSA public keys match, else None."""
+    if not trusted_keys:
+        return None
+    jwk = sig_obj.get("public_key_jwk") or {}
+    pq = sig_obj.get("post_quantum") or {}
+    doc_x = str(jwk.get("x", ""))
+    doc_y = str(jwk.get("y", ""))
+    doc_pq = str(pq.get("public_key_hex", "")).lower()
+    if not (doc_x and doc_y and doc_pq):
+        return None
+    for entry in trusted_keys:
+        e_jwk = (
+            entry.get("ecdsa_p256_public_jwk")
+            or entry.get("ecdsa_p256_jwk")
+            or entry.get("public_key_jwk")
+            or {}
+        )
+        e_x = str(e_jwk.get("x", ""))
+        e_y = str(e_jwk.get("y", ""))
+        e_pq = str(
+            entry.get("slh_dsa_sha2_128f_pk_hex")
+            or (entry.get("post_quantum") or {}).get("public_key_hex", "")
+        ).lower()
+        if (
+            e_x and e_y and e_pq
+            and hmac.compare_digest(doc_x, e_x)
+            and hmac.compare_digest(doc_y, e_y)
+            and hmac.compare_digest(doc_pq, e_pq)
+        ):
+            return entry
+    return None
+
+
+def hybrid_sign_bytes(
+    message: bytes,
+    keypair: HybridKeyPair,
+    signed_at: str,
+    trust_tier: str = "pq-hybrid-self-signed",
+) -> Dict[str, Any]:
+    """Produce a dual classical + post-quantum signature over message AND signer metadata."""
     from . import pq_slhdsa
-    ecdsa_hex = sign_bytes(message, keypair.classical)
-    pq_sig = pq_slhdsa.sign(message, keypair.pq_secret_key)
+    sig_meta = {
+        "signer": keypair.label,
+        "trust_tier": trust_tier,
+        "signed_at": signed_at,
+        "scheme": HYBRID_SCHEME,
+    }
+    sign_input = build_signature_envelope_message(message, sig_meta)
+    ecdsa_hex = sign_bytes(sign_input, keypair.classical)
+    pq_sig = pq_slhdsa.sign(sign_input, keypair.pq_secret_key)
     return {
+        "sig_version": 2,
+        "signed_fields": ["signer", "trust_tier", "signed_at", "scheme", "msg_sha256"],
         "algorithm": "ECDSA-P256-SHA256",
         "format": "ieee-p1363-raw-hex",
         "value_hex": ecdsa_hex,
         "public_key_jwk": keypair.classical.public_jwk(),
         "signer": keypair.label,
-        "trust_tier": "pq-hybrid-self-signed",
+        "trust_tier": trust_tier,
         "signed_at": signed_at,
         "scheme": HYBRID_SCHEME,
         "post_quantum": {
@@ -428,18 +589,29 @@ def hybrid_sign_bytes(message: bytes, keypair: HybridKeyPair, signed_at: str) ->
     }
 
 
-def hybrid_verify_signature(message: bytes, sig_obj: Dict[str, Any]) -> Dict[str, bool]:
-    """Verify both classical ECDSA P-256 and post-quantum SLH-DSA-SHA2-128f signatures."""
+def hybrid_verify_signature(message: bytes, sig_obj: Dict[str, Any]) -> Dict[str, Any]:
+    """Verify both classical ECDSA P-256 and post-quantum SLH-DSA-SHA2-128f signatures.
+
+    When `sig_version == 2`, verifies over the metadata-bound envelope so tampering with
+    `signer`, `trust_tier`, `signed_at`, or `scheme` invalidates both signatures.
+    """
     from . import pq_slhdsa
-    ecdsa_ok = verify_signature(message, sig_obj.get("value_hex", ""), sig_obj.get("public_key_jwk", {}))
+    metadata_signed = sig_obj.get("sig_version") == 2
+    verify_input = build_signature_envelope_message(message, sig_obj) if metadata_signed else message
+    ecdsa_ok = verify_signature(verify_input, sig_obj.get("value_hex", ""), sig_obj.get("public_key_jwk", {}))
     pq = sig_obj.get("post_quantum")
     if pq and pq.get("algorithm") == "SLH-DSA-SHA2-128f":
         try:
             pq_sig = base64.b64decode(pq["signature_b64"])
             pq_pk = bytes.fromhex(pq["public_key_hex"])
-            pq_ok = pq_slhdsa.verify(message, pq_sig, pq_pk)
+            pq_ok = pq_slhdsa.verify(verify_input, pq_sig, pq_pk)
         except Exception:
             pq_ok = False
     else:
         pq_ok = False
-    return {"ecdsa_ok": ecdsa_ok, "pq_ok": pq_ok, "hybrid_ok": ecdsa_ok and pq_ok}
+    return {
+        "ecdsa_ok": ecdsa_ok,
+        "pq_ok": pq_ok,
+        "hybrid_ok": ecdsa_ok and pq_ok,
+        "metadata_signed": metadata_signed,
+    }

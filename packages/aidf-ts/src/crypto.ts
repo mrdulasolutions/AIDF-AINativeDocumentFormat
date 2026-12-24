@@ -269,11 +269,28 @@ export async function verifySlhDsaSha2_128f(
   }
 }
 
+export async function buildSignatureEnvelopeMessage(
+  msgBytes: Uint8Array,
+  sigObj: HybridSignature
+): Promise<Uint8Array> {
+  const env = {
+    domain: "aidf-sig-v2",
+    msg_sha256: await sha256Hex(msgBytes),
+    scheme: sigObj.scheme ?? "ecdsa-p256+slh-dsa-sha2-128f",
+    signer: sigObj.signer ?? "",
+    trust_tier: sigObj.trust_tier ?? "",
+    signed_at: sigObj.signed_at ?? "",
+  };
+  return new TextEncoder().encode("aidf-sig-v2:" + canonicalJson(env));
+}
+
 export async function verifyHybridSignature(
   message: string | Uint8Array,
   sigObj: HybridSignature
-): Promise<{ ecdsaOk: boolean; pqOk: boolean; hybridOk: boolean }> {
-  const msgBytes = typeof message === "string" ? new TextEncoder().encode(message) : message;
+): Promise<{ ecdsaOk: boolean; pqOk: boolean; hybridOk: boolean; metadataSigned: boolean }> {
+  const rawBytes = typeof message === "string" ? new TextEncoder().encode(message) : message;
+  const metadataSigned = sigObj.sig_version === 2;
+  const msgBytes = metadataSigned ? await buildSignatureEnvelopeMessage(rawBytes, sigObj) : rawBytes;
   let ecdsaOk = false;
   try {
     const key = await globalThis.crypto.subtle.importKey(
@@ -300,5 +317,5 @@ export async function verifyHybridSignature(
     pqOk = await verifySlhDsaSha2_128f(msgBytes, pqSig, pqPk);
   }
 
-  return { ecdsaOk, pqOk, hybridOk: ecdsaOk && pqOk };
+  return { ecdsaOk, pqOk, hybridOk: ecdsaOk && pqOk, metadataSigned };
 }

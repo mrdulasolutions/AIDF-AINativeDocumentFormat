@@ -19,6 +19,8 @@ from .crypto import (
     generate_hybrid_keypair,
     hybrid_sign_bytes,
     hybrid_verify_signature,
+    load_trusted_keys,
+    match_trusted_signer,
     merkle_proof,
     sha256_hex,
     verify_merkle_proof,
@@ -1019,7 +1021,7 @@ def load_container(source: Union[str, Path, bytes]) -> AIDFContainer:
     )
 
 
-def verify_container(container: AIDFContainer) -> Dict[str, Any]:
+def verify_container(container: AIDFContainer, trusted_keys: Any = None) -> Dict[str, Any]:
     checks: Dict[str, Any] = {}
 
     layer_mismatches: List[str] = []
@@ -1051,9 +1053,28 @@ def verify_container(container: AIDFContainer) -> Dict[str, Any]:
     checks["ecdsa_ok"] = sig_res["ecdsa_ok"]
     checks["pq_ok"] = sig_res["pq_ok"]
     checks["signature_ok"] = sig_res["hybrid_ok"]
+    checks["metadata_signed"] = bool(sig_res.get("metadata_signed", False))
     checks["signature_scheme"] = sig.get("scheme", sig.get("algorithm"))
     checks["signer"] = sig.get("signer")
     checks["trust_tier"] = sig.get("trust_tier")
+    checks["signed_at"] = sig.get("signed_at")
+
+    # Separate signer trust from cryptographic integrity!
+    if trusted_keys is not None:
+        tk_list = load_trusted_keys(trusted_keys)
+        matched = match_trusted_signer(sig, tk_list)
+        if matched is not None:
+            checks["trusted_signer"] = True
+            checks["trusted_signer_label"] = matched.get("label") or matched.get("signer")
+            checks["signer_status"] = "trusted"
+        else:
+            checks["trusted_signer"] = False
+            checks["trusted_signer_label"] = None
+            checks["signer_status"] = "untrusted"
+    else:
+        checks["trusted_signer"] = None
+        checks["trusted_signer_label"] = None
+        checks["signer_status"] = "unverified_self_signed"
 
     # Living state chain
     prev = "0" * 64
@@ -1087,7 +1108,7 @@ def verify_container(container: AIDFContainer) -> Dict[str, Any]:
     checks["claims"] = evaluate_claims(container.semantic, container.claims)
     checks["security_scan"] = container.policy.get("security_scan", {})
 
-    checks["valid"] = bool(
+    checks["intact"] = bool(
         checks["manifest_hashes_ok"]
         and checks["merkle_ok"]
         and checks["signature_ok"]
@@ -1095,6 +1116,8 @@ def verify_container(container: AIDFContainer) -> Dict[str, Any]:
         and checks["ledger_ok"]
         and checks["xmp_matches_merkle"]
     )
+    # `valid` requires BOTH intact contents AND not failing an explicit trusted_keys check
+    checks["valid"] = bool(checks["intact"] and (checks["trusted_signer"] is not False))
     return checks
 
 

@@ -727,6 +727,84 @@ class TestAIDFv02(unittest.TestCase):
             w_ml = ml.wrap_cek(cek)
             self.assertEqual(ml.unwrap_cek(w_ml), cek)
 
+    def test_signature_binds_signer_metadata_and_separates_intact_vs_trusted_signer(self) -> None:
+        from aidf.crypto import generate_hybrid_keypair, hybrid_verify_signature
+
+        alice = generate_hybrid_keypair(label="Alice Corp")
+        bob = generate_hybrid_keypair(label="Bob Corp")
+        alice_pub = {
+            "label": "Alice Corp (Trusted Directory)",
+            "ecdsa_p256_public_jwk": alice.classical.public_jwk(),
+            "slh_dsa_sha2_128f_pk_hex": alice.pq_public_key.hex(),
+        }
+        bob_pub = {
+            "label": "Bob Corp",
+            "ecdsa_p256_public_jwk": bob.classical.public_jwk(),
+            "slh_dsa_sha2_128f_pk_hex": bob.pq_public_key.hex(),
+        }
+
+        doc = convert_bytes_to_aidf(b"# Signed Contract\n\nTerms inside.", "contract.md", keypair=alice)
+        self.assertEqual(doc.provenance["signature"]["sig_version"], 2)
+
+        # No trusted_keys -> intact=True, trusted_signer=None (self-signed!)
+        r_none = verify_container(doc)
+        self.assertTrue(r_none["intact"])
+        self.assertTrue(r_none["metadata_signed"])
+        self.assertIsNone(r_none["trusted_signer"])
+        self.assertEqual(r_none["signer_status"], "unverified_self_signed")
+
+        # Matching trusted_keys -> trusted_signer=True, valid=True
+        r_ok = verify_container(doc, trusted_keys=[alice_pub])
+        self.assertTrue(r_ok["intact"])
+        self.assertTrue(r_ok["trusted_signer"])
+        self.assertEqual(r_ok["trusted_signer_label"], "Alice Corp (Trusted Directory)")
+        self.assertEqual(r_ok["signer_status"], "trusted")
+        self.assertTrue(r_ok["valid"])
+
+        # Non-matching trusted_keys -> intact=True, trusted_signer=False, valid=False!
+        r_untrusted = verify_container(doc, trusted_keys=[bob_pub])
+        self.assertTrue(r_untrusted["intact"])
+        self.assertFalse(r_untrusted["trusted_signer"])
+        self.assertEqual(r_untrusted["signer_status"], "untrusted")
+        self.assertFalse(r_untrusted["valid"])
+
+        # Tampering with signer, trust_tier, or signed_at MUST break BOTH ECDSA and SLH-DSA!
+        msg = doc.provenance["signed_payload"].encode("utf-8")
+        for field, forged in (
+            ("signer", "Somebody Else"),
+            ("trust_tier", "hsm-verified"),
+            ("signed_at", "1999-01-01T00:00:00Z"),
+        ):
+            tampered_sig = json.loads(json.dumps(doc.provenance["signature"]))
+            tampered_sig[field] = forged
+            vr = hybrid_verify_signature(msg, tampered_sig)
+            self.assertFalse(vr["ecdsa_ok"], f"ECDSA failed to catch tampered {field}")
+            self.assertFalse(vr["pq_ok"], f"SLH-DSA failed to catch tampered {field}")
+            self.assertFalse(vr["hybrid_ok"], f"Hybrid verify failed to catch tampered {field}")
+
+    def test_ecdsa_signing_uses_constant_time_backend_and_blocks_leaky_fallback(self) -> None:
+        from unittest.mock import patch
+        import os
+        from aidf.crypto import get_ecdsa_signing_backend
+
+        backend = get_ecdsa_signing_backend()
+        self.assertIn(backend, ("cryptography", "openssl-node"))
+
+        kp = generate_keypair(seed=b"const-time-test", label="CT Test")
+        sig_hex = sign_bytes(b"constant-time payload", kp)
+        self.assertEqual(len(bytes.fromhex(sig_hex)), 64)
+        self.assertTrue(verify_signature(b"constant-time payload", sig_hex, kp.public_jwk()))
+
+        # Without OpenSSL/cryptography, leaky pure-Python signing MUST refuse by default
+        old_env = os.environ.pop("AIDF_ALLOW_PURE_PYTHON_ECDSA", None)
+        try:
+            with patch("aidf.crypto.get_ecdsa_signing_backend", return_value="unavailable"):
+                with self.assertRaises(RuntimeError):
+                    sign_bytes(b"must-fail", kp)
+        finally:
+            if old_env is not None:
+                os.environ["AIDF_ALLOW_PURE_PYTHON_ECDSA"] = old_env
+
 
 if __name__ == "__main__":
     unittest.main()

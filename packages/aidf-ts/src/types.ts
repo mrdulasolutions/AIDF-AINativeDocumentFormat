@@ -56,6 +56,8 @@ export interface SemanticNode {
 }
 
 export interface HybridSignature {
+  sig_version?: number;
+  signed_fields?: string[];
   algorithm: string;
   format: string;
   value_hex: string;
