@@ -134,6 +134,8 @@ Ask the user what they want to do first, then run the matching command (or MCP t
 | **Convert Markdown / Typst / HTML / TXT** | `python3 -m aidf.cli convert draft.typ -o out.aidf.pdf` |
 | **Build a new rich Smart PDF from JSON** | `python3 -m aidf.cli create spec.json -o out.aidf.pdf` (or MCP `aidf_create_document`) |
 | **Check safety warnings, trust & math** | `python3 -m aidf.cli report file.aidf.pdf --format md` (or MCP `aidf_full_report`) |
+| **Verify signer against trusted keys** | `python3 -m aidf.cli verify file.aidf.pdf --trusted-keys trusted.json` |
+| **Check visual PDF vs AI text match** | `python3 -m aidf.cli visual-check file.aidf.pdf` |
 | **Search offline with citations** | `python3 -m aidf.cli query file.aidf.pdf "your question"` |
 | **Edit a section with History tracking** | `python3 -m aidf.cli edit file.aidf.pdf --node <id> --text "..." --actor "Agent" --kind agent --reason "..."` |
 | **Lock a file (passphrase + PQ recovery key)** | `python3 -m aidf.cli lock file.aidf.pdf -o locked.aidf.pdf --pq-key --passphrase "..."` |

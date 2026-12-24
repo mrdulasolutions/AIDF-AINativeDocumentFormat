@@ -11,15 +11,13 @@ Plain-English guide to what AIDF protects today — and what it does **not** cla
   - optional **NIST FIPS 203 `ML-KEM-768`** post-quantum recovery key (Node.js 24+ / OpenSSL 3.5), and/or
   - optional **WebAuthn Passkey / YubiKey (`PRF` + `HKDF-SHA256`)** hardware key wrapping.
 - **Persistent local signing keys**: `aidf keygen` writes `0600` key files, optionally passphrase-encrypted with `AES-256-GCM`.
-- **Hardened local web viewer**:
-  - Listens only on `127.0.0.1` (your computer).
-  - Blocks cross-origin `POST` requests (`Origin` / `Host` checks, including IPv6 `[::1]`).
-  - Caps request bodies at 100 MB (`413 Payload Too Large`) and blocks path traversal.
-  - Sends `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `X-Frame-Options: SAMEORIGIN`.
+- **Zero-leakage locking & redaction**: Prior `aidf/ledger.json` edit history is encrypted inside locked containers (and scrubbed of redacted node values/snapshots during redaction). Outer lock envelopes (`seal_version: 2`) sign all ciphertexts, wrapped keys, hints, and `locked_by`, and ML-KEM-768 wraps bind mode-specific AAD.
+- **Swapped-ledger & visual-spoofing checks**: Verifies `manifest.layers.ledger.sha256`, binds the ledger head `merkle_root` to provenance (or `sha256(lock)` when locked), fails `verify_container()` when computable claims fail, and includes visual-vs-semantic diffing (`aidf visual-check`).
+- **Hardened MCP & local viewer**: Enforces a strict `--docs-dir` jail on all MCP file paths, blocks mutations on locked containers, caps FlateDecode decompression at 50 MB, validates `Host`/`Origin` on `GET` and `POST`, restricts `/api/reveal` to library/examples folders, caps request bodies at 100 MB, and sends `nosniff` / `no-referrer` / `SAMEORIGIN` headers.
 
 ## Honest limits (please read before production use)
 1. **Policy switches are not magic locks**: Only `allow_read`, `allow_rag_index`, `allow_edit`, `allow_summarize`, and `allow_extract` are enforced inside AIDF's MCP server and SDK. Flags like `allow_train` ("do not train") and `allow_external_egress` ("keep local") are polite metadata tags for compliant tools — **lock (encrypt) the file** if you need real privacy.
 2. **"Smart data only" lock mode**: Encrypts AI layers while leaving visual pages readable. It does **not** stop screenshots, OCR, or copy-paste.
 3. **Key custody**: Without `aidf keygen` / `AIDF_KEY_FILE`, demo commands create throwaway keys. For regulated enterprises, plug in hardware KMS/HSM custody (see [docs/ENTERPRISE.md](docs/ENTERPRISE.md)).
-4. **No third-party audit yet**: This v0.3.0 beta reference implementation has **not** had an independent external cryptographic audit yet. Pure-Python `SLH-DSA` signing is hash-based (no ECDSA big-int nonce timing leak), though not formally side-channel audited.
+4. **No third-party audit yet**: This v0.4.0 beta reference implementation has **not** had an independent external cryptographic audit yet. Pure-Python `SLH-DSA` signing is hash-based (no ECDSA big-int nonce timing leak), though not formally side-channel audited.
 5. **Keep secrets out of Git**: Never commit personal PDFs, `library/`, signing keys, or `*.pqkey.json` recovery keys.

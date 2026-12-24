@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.0 — 2026-12-23
+- **PDF 1.5+ Compressed XRef & Object Streams**: Added `/Type /XRef` stream parsing (with PNG predictor 10–14 unfiltering) and `/Type /ObjStm` reading in `aidf/pdf_engine.py`, expanding non-destructive wrap support to modern PDFs exported by Chrome, Preview, Figma, Canva, and Google Docs.
+- **Visual-vs-Semantic Spoofing Detector**: Added `aidf/visual_diff.py` and `aidf visual-check` (also wired into `aidf verify` and AI reports) to catch mismatches between visible PDF numbers/text and `aidf/semantic.json`.
+- **Signature v2 Metadata Binding & Trusted Signers**: Bound `signer`, `trust_tier`, `signed_at`, `scheme`, and payload hash inside both ECDSA P-256 and FIPS 205 `SLH-DSA-SHA2-128f` signatures; separated `intact` from `trusted_signer` with `--trusted-keys` (CLI) and `trusted_keys_file` (MCP).
+- **Constant-Time ECDSA Signing**: Switched ECDSA P-256 signing to Python `cryptography` or OpenSSL via Node.js 24, disabling leaky pure-Python signing by default.
+- **Zero-Leakage Ledger Scrubbing & Envelope v2**: Encrypted prior edit history on lock (scrubbing outer manifest metadata in `human_and_ai` mode), scrubbed redacted node history & claims assertions on redaction, bound AAD on ML-KEM-768 wrapping, and verified `seal_version: 2` (covering ciphertexts, wrapped keys, hint, and `locked_by`) on unlock and verify.
+- **Hardening & Correctness Fixes**: Blocked mutations on locked containers (`PermissionError`), fixed `verify_container()` on untouched locked PDFs, fixed time-travel reversal for `node.add`/`node.delete`/`[SCRUBBED]`, closed MCP absolute-path `--docs-dir` bypass, added 50 MB FlateDecode zip-bomb cap, added `Host` checks on `GET` routes, blocked `/api/blueprint` on locked docs, restricted `/api/reveal`, fixed `stateChainOk` check in viewer Summary, and escaped `'` in `esc()`.
+
 ## v0.3.0 — 2026-12-22
 - **Real Post-Quantum Locking**: `AES-256-GCM` encryption with `PBKDF2-HMAC-SHA256` (200k), optional **NIST FIPS 203 `ML-KEM-768`** recovery keys, and optional **WebAuthn Passkey / YubiKey (`PRF` + `HKDF-SHA256`)**.
 - **Honest Lock UX**: Removed misleading `"AI Only"` / `"People Only"` labels; clearly separates **Entire file (Recommended)** from **Smart data only (AI policy lock)**.

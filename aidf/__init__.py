@@ -49,7 +49,7 @@ from .report import build_ai_report
 from .standards import build_c2pa_manifest, validate_pdfa4f
 from .visual_diff import check_visual_semantic_consistency
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 __all__ = [
     "AIDFContainer",
     "DocumentBuilder",

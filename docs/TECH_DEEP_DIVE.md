@@ -23,7 +23,9 @@ Embedded layers inside every `.aidf.pdf`:
 | `aidf/c2pa.json` | C2PA v2.1 Content Credentials bridge mapping ledger blocks to `c2pa.created` / `edited` / `redacted` | Derived |
 | `aidf/lock.json` | Present only when encrypted; holds cipher metadata, KDF params, and wrapped CEKs | Envelope |
 
-Wire format version: `0.2.0` (`AIDF_VERSION` in `aidf/container.py`). Package release version: `0.3.0`.
+Wire format version: `0.2.0` (`AIDF_VERSION` in `aidf/container.py`). Package release version: `0.4.0`.
+
+PDF reader supports both classic xref tables and **PDF 1.5+ `/Type /XRef` compressed streams** (PNG predictors 10–14) plus `/Type /ObjStm` object streams, with a 50 MB FlateDecode decompression cap (`_safe_zlib_decompress`).
 
 ---
 
@@ -81,7 +83,9 @@ Index format `aidf-hybrid-v2-256d`:
 ## 6. Local Web Viewer Security (`aidf/cli.py`, `viewer/`)
 
 - Binds strictly to `127.0.0.1` (default port `8765`).
-- `POST` requests validate both `Host` (IPv4, `localhost`, IPv6 `[::1]` via `urlparse`) and `Origin` (blocking cross-site drive-by CSRF).
+- `GET` and `POST` requests validate `Host` (IPv4, `localhost`, IPv6 `[::1]` via `urlparse`); `POST` also validates `Origin` (blocking cross-site drive-by CSRF).
+- `GET /api/blueprint` rejects locked containers (`403`); `POST /api/reveal` is restricted to `DOCS_DIR` and `EXAMPLES_DIR`.
+- Verification checks `manifest.layers.ledger.sha256`, ledger head `merkle_root` binding, `claims["failed"] == 0`, lock envelope `seal_version: 2`, and `check_visual_semantic_consistency()` (`aidf/visual_diff.py`).
 - Enforces `MAX_REQUEST_BYTES = 100 MB` (`413`), validates `Content-Length` (`400`), and requires JSON object bodies.
 - Response headers: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: SAMEORIGIN`.
 - Health check endpoint: `GET /api/health`.

@@ -640,7 +640,7 @@ class TestAIDFv02(unittest.TestCase):
         from aidf import __version__
         from aidf.cli import _is_localhost_host, _is_localhost_origin
 
-        self.assertEqual(__version__, "0.3.0")
+        self.assertEqual(__version__, "0.4.0")
         # Localhost Host / Origin checks block DNS rebinding and cross-site POSTs
         self.assertTrue(_is_localhost_host("127.0.0.1:8765"))
         self.assertTrue(_is_localhost_host("localhost:8765"))

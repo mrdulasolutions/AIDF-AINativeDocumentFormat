@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat/actions/workflows/ci.yml/badge.svg)](https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.3.0--beta-111827.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.4.0--beta-111827.svg)](CHANGELOG.md)
 [![Zero Required Dependencies](https://img.shields.io/badge/dependencies-zero_required-16a34a.svg)](pyproject.toml)
 
 **AIDF is the next step after the regular PDF.**
@@ -34,7 +34,7 @@ Regular PDFs were built in the 1990s to look like printed paper. Today, that cau
 
 ### Opens Everywhere
 - **Still a real PDF** — Opens in every normal PDF viewer you already have.
-- **Keeps your exact original design** — Drop in a PDF from Canva, Figma, Google Docs, Word, LaTeX, or Typst. AIDF adds smart layers *without* changing how your pages look.
+- **Keeps your exact original design** — Drop in a PDF from Canva, Figma, Google Docs, Word, LaTeX, or Typst (including modern compressed PDF 1.5–2.0 files). AIDF adds smart layers *without* changing how your pages look.
 - **Clean, calm web viewer** — Built for everyday people, with plain English by default and a **Tech** switch when you want the nerdy details.
 - **Hide or show the side panel** — Expand any PDF to full window width with one click (or press `Cmd + \` / `Ctrl + \`).
 - **Save As where you want** — Save a copy anywhere on your computer, or reveal your saved library folder in Finder with one click.
@@ -60,6 +60,8 @@ Regular PDFs were built in the 1990s to look like printed paper. Today, that cau
 
 ### Honest AI Rules and Safety Warnings
 - **Prompt-injection scanner** — Catches hidden tricks like "ignore previous instructions," fake system rules, secret-stealing text, and invisible characters.
+- **Visual-vs-AI spoofing check** — Compares the numbers and words *you see* on the page against what AI reads inside the file, catching sneaky mismatches.
+- **Intact vs. trusted signer checks** — Tells you separately whether a file wasn't tampered with and whether it was signed by someone on your trusted-key list (`--trusted-keys`).
 - **Clear split between enforced rules and preference flags** — Shows plainly which rules AIDF tools actively enforce (read, search, summarize, extract, edit) versus preference flags for outside AI tools (like "do not train" or "keep local").
 - **Direct link to encryption** — Reminds you to lock the file when you need real privacy instead of honor-system rules.
 
@@ -131,7 +133,9 @@ python3 -m pip install -e .
 *(Replace `python3 -m aidf.cli` with `aidf` if you ran the optional install above.)*
 
 ```bash
-python3 -m aidf.cli verify examples/atlas_report_2026.aidf.pdf          # Check locks, history & math
+python3 -m aidf.cli verify examples/atlas_report_2026.aidf.pdf          # Check seals, history, math & visual match
+python3 -m aidf.cli visual-check examples/atlas_report_2026.aidf.pdf    # Compare visible PDF text vs AI data
+python3 -m aidf.cli verify file.aidf.pdf --trusted-keys trusted.json    # Check signer against your trusted list
 python3 -m aidf.cli convert my_file.pdf -o smart_copy.aidf.pdf          # Add smart layers (keeps original pages)
 python3 -m aidf.cli lock smart_copy.aidf.pdf -o locked.aidf.pdf --pq-key --passphrase "your passphrase"
 python3 -m aidf.cli batch convert ~/Dropbox/Contracts -o ~/Documents/AIDF/Contracts --no-train
@@ -168,7 +172,7 @@ node packages/aidf-ts/test/verify.test.ts
 
 ## Status & License
 
-AIDF **v0.3.0** is an open-source beta reference implementation. See [SECURITY.md](SECURITY.md) before using it for regulated workloads (no third-party cryptographic audit has been performed yet).
+AIDF **v0.4.0** is an open-source beta reference implementation. See [SECURITY.md](SECURITY.md) before using it for regulated workloads (no third-party cryptographic audit has been performed yet).
 
 Copyright © 2026 **Carolina SI/AI**, a DBA of **MR Dula Enterprise, LLC**.  
 Licensed under the [Apache License 2.0](LICENSE) (see [NOTICE](NOTICE)).
