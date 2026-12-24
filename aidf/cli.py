@@ -318,8 +318,13 @@ def _prompt_passphrase_if_tty(prompt: str, confirm: bool = False) -> Optional[st
 def _cmd_lock(args: argparse.Namespace) -> int:
     c = load_container(args.file)
     pw = args.passphrase
-    if not pw and not args.pq_key and sys.stdin.isatty():
-        pw = _prompt_passphrase_if_tty("Passphrase to lock document (hidden): ", confirm=True)
+    if not pw and not args.no_passphrase and sys.stdin.isatty():
+        prompt = (
+            "Passphrase to also lock document (hidden; Enter for PQ key only): "
+            if args.pq_key
+            else "Passphrase to lock document (hidden): "
+        )
+        pw = _prompt_passphrase_if_tty(prompt, confirm=True)
     locked, pq_key = lock_container(
         c,
         mode=args.mode,
@@ -1048,7 +1053,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_lk.add_argument("file")
     p_lk.add_argument("-o", "--output", required=True)
     p_lk.add_argument("--mode", choices=["human_and_ai", "ai_only"], default="human_and_ai")
-    p_lk.add_argument("--passphrase", default=None)
+    p_lk.add_argument("--passphrase", default=None, help="Passphrase (omit to prompt interactively without exposing in shell history)")
+    p_lk.add_argument("--no-passphrase", action="store_true", help="Skip passphrase prompt (requires --pq-key)")
     p_lk.add_argument("--hint", default="")
     p_lk.add_argument("--by", default="Document Owner")
     p_lk.add_argument("--pq-key", action="store_true", help="Also generate a NIST FIPS 203 ML-KEM-768 recovery key")
