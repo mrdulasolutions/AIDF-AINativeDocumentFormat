@@ -91,7 +91,14 @@ jobs:
       - name: Test PDFKit reissue and checkpoint replacement on synthetic documents
         run: |
           python -m pip install --only-binary cryptography '.[layout]' 'Pillow>=10,<13' 'matplotlib>=3.9,<4' 'reportlab>=4,<5' 'pyHanko>=0.27,<1'
-          python -m benchmarks.resave --pdfkit --output pdfkit-resave.json
+          python -m benchmarks.resave --pdfkit --output pdfkit-resave.json --diagnostics synthetic-copies
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: pdfkit-synthetic-diagnostics
+          path: synthetic-copies/
+          retention-days: 3
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pdfkit-resave

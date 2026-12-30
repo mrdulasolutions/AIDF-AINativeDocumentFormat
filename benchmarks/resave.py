@@ -2,6 +2,7 @@
 import argparse
 import json
 import platform
+import sys
 import tempfile
 from importlib.metadata import version
 from pathlib import Path
@@ -75,7 +76,7 @@ def exercise(folder, engine, publisher, reviewer):
     return row
 
 
-def measure(use_pdfkit):
+def measure(use_pdfkit, diagnostics=None):
     publisher = generate_hybrid_keypair(label="Synthetic publisher")
     reviewer = generate_hybrid_keypair(label="Synthetic reviewer")
     report = {"corpus_sha256": digest(SPEC.read_bytes()), "platform": platform.platform(),
@@ -109,6 +110,18 @@ def measure(use_pdfkit):
                     if not observation["resaved_render_match"]:
                         expected.discard(name)
             if eligible != expected or not eligible:
+                for name, row in rows.items():
+                    print(engine, name, row["review_reasons"], row["attachments"], file=sys.stderr)
+                if diagnostics is not None:
+                    # Retain only the generated inputs and reader output for isolated replay.
+                    # Never copy signing keys, approval registries or user documents.
+                    diagnostics.mkdir()
+                    for folder in folders:
+                        out = diagnostics / folder.name
+                        out.mkdir()
+                        for name in ("wrapped.pdf", engine + ".pdf", "reader.json"):
+                            if (folder / name).exists():
+                                (out / name).write_bytes((folder / name).read_bytes())
                 raise ValueError(f"{engine} produced unexpected reapprovals: {sorted(eligible)}")
             if rows["signed"]["attachments"]["pdf_signature_status"] != "changed":
                 raise ValueError(f"{engine} did not flag changed signature coverage")
@@ -119,5 +132,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pdfkit", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--diagnostics", type=Path, help="Save synthetic copies on an unexpected reissue result")
     options = parser.parse_args()
-    options.output.write_text(json.dumps(measure(options.pdfkit), indent=2) + "\n", encoding="utf-8")
+    report = measure(options.pdfkit, options.diagnostics)
+    options.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
