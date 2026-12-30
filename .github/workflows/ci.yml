@@ -7,10 +7,12 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # The Python 3.9 runtime is available for 24.04, but missing on 26.04.
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     strategy:
+      fail-fast: false
       matrix:
         python: ["3.9", "3.12", "3.14"]
     steps:
@@ -78,3 +80,22 @@ jobs:
           convert_bytes_to_aidf(raw, "input.pdf").save("wrapped.pdf")
           PY
           node tests/viewer-interop.mjs wrapped.pdf
+
+      - name: Hash the installed and tested distributions
+        if: matrix.python == '3.12'
+        run: |
+          cp "$RUNNER_TEMP"/aidf-core-*.tgz "$RUNNER_TEMP/dist/"
+          cd "$RUNNER_TEMP/dist"
+          sha256sum *.whl *.tar.gz *.tgz > SHA256SUMS
+          sha256sum --check SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.python == '3.12'
+        with:
+          name: aidf-distributions-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/dist/*.whl
+            ${{ runner.temp }}/dist/*.tar.gz
+            ${{ runner.temp }}/dist/*.tgz
+            ${{ runner.temp }}/dist/SHA256SUMS
+          if-no-files-found: error
