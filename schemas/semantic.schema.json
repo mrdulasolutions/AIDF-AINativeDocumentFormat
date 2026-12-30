@@ -20,6 +20,7 @@
         "returned_sha256": { "$ref": "#/$defs/digest" },
         "previous_checkpoint_root": { "$ref": "#/$defs/digest" },
         "previous_ledger_head": { "$ref": "#/$defs/digest" },
+        "reader_report_sha256": { "$ref": "#/$defs/digest" },
         "render_report_sha256": { "$ref": "#/$defs/digest" }
       }
     },

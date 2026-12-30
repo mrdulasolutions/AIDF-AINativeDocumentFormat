@@ -18,6 +18,8 @@ def exercise(folder, engine, publisher, reviewer):
     keys = dict(trusted_keys=publisher.public_bundle(), checkpoint_keys=reviewer.public_bundle())
     args = dict(trusted_keys=keys["trusted_keys"])
     original = verify_container(load_container(source), **args)
+    if engine == "pdfkit":
+        args["reader_report"] = folder / "reader.json"
     if not original["valid"]:
         raise ValueError("Invalid test baseline")
     registry = folder.parent / (folder.name + "-" + engine + ".json")
@@ -33,6 +35,20 @@ def exercise(folder, engine, publisher, reviewer):
                                   "reference_review_reasons", "source_prefix_matches",
                                   "signed_layers_match", "attachments", "valid", "strict_valid")}
     row["render_match"] = result["rendering"]["match"]
+    if engine == "pdfkit":
+        row["native"] = result["rendering"]["additional_reader"]
+        if not row["native"]["match"]:
+            if result["eligible_for_reissue"] or "reader_pixel_mismatch" not in result["review_reasons"]:
+                raise ValueError(f"Missed native rendering change in {folder.name}")
+            if original["strict_valid"]:
+                try:
+                    reissue_resave(source, returned, folder / "withheld" / source.name, publisher=publisher,
+                                   reviewed_sha256=result["file_sha256"], **args)
+                except ValueError as exc:
+                    if "reader_pixel_mismatch" not in str(exc):
+                        raise
+                else:
+                    raise ValueError("Accepted a known native rendering change")
     row["pages"] = result["rendering"]["reference_pages"]
     row["reapproved"] = False
     if result["eligible_for_reissue"]:
@@ -44,6 +60,8 @@ def exercise(folder, engine, publisher, reviewer):
                                   reviewed_sha256=result["file_sha256"], **args)
         old = read_registry(registry, args["checkpoint_root"])[source.name]
         doc = load_container(staged)
+        if engine == "pdfkit" and doc.semantic["reissue"]["reader_report_sha256"] != row["native"]["report_sha256"]:
+            raise ValueError("Missing PDFKit report binding")
         if verify_checkpoint(doc, old, keys["checkpoint_keys"], filename=source.name)["valid"]:
             raise ValueError("Old approval accepted a new file")
         new_registry = registry.with_suffix(".new.json")
@@ -75,7 +93,7 @@ def measure(use_pdfkit):
             (folder / "pypdf.pdf").write_bytes(rewrite(doc.pdf_bytes))
         if use_pdfkit:
             observations = {folder.name: result for folder, result in pdfkit(folders)}
-            errors = {name: row for name, row in observations.items() if not all(row.values())}
+            errors = {name: row for name, row in observations.items() if not row["wrapped_render_match"]}
             if errors:
                 raise ValueError(f"PDFKit rendering changed: {errors}")
             report["pdfkit_rendering"] = observations
@@ -83,7 +101,14 @@ def measure(use_pdfkit):
             rows = {folder.name: exercise(folder, engine, publisher, reviewer) for folder in folders}
             report["engines"][engine] = rows
             eligible = {name for name, row in rows.items() if row["reapproved"]}
-            if eligible != {"columns", "table", "non_latin", "attachment", "incremental"}:
+            expected = {"columns", "table", "non_latin", "attachment", "incremental"}
+            if engine == "pdfkit":
+                for name, observation in observations.items():
+                    if rows[name]["native"]["match"] != observation["resaved_render_match"]:
+                        raise ValueError(f"Reader evidence disagrees with PDFKit for {name}")
+                    if not observation["resaved_render_match"]:
+                        expected.discard(name)
+            if eligible != expected or not eligible:
                 raise ValueError(f"{engine} produced unexpected reapprovals: {sorted(eligible)}")
             if rows["signed"]["attachments"]["pdf_signature_status"] != "changed":
                 raise ValueError(f"{engine} did not flag changed signature coverage")

@@ -21,7 +21,7 @@ The bundled `examples/atlas_report_2026.aidf.pdf` has SHA-256 `d6fab718bfe220e31
 
 ### Reproduce
 
-The 0.5.1 checkout passed 119 Python 3.12 tests with optional engines enabled. The versioned fidelity, browser, PDFKit, provider and standards checks are separate from that count. See the [CI runs](https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat/actions/workflows/ci.yml) for hosted results by commit. Require a complete green matrix and verify SHA256SUMS for the exact published artifacts.
+The 0.5.1 checkout passed 120 Python 3.12 tests with optional engines enabled. The versioned fidelity, browser, PDFKit, provider and standards checks are separate from that count. See the [CI runs](https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat/actions/workflows/ci.yml) for hosted results by commit. Require a complete green matrix and verify SHA256SUMS for the exact published artifacts.
 
 Run the [core checks](../CONTRIBUTING.md). The [normal workflow](../.github/workflows/ci.yml) also installs a wheel in a clean environment and runs the drill. The [manual workflow](../.github/workflows/release-checks.yml) provisions optional model files, runs the benchmarks and browser tests, and checks PDFKit on macOS. It never contacts a live key provider. For local reproduction, follow [layout setup](LAYOUT.md) and [retrieval setup](RETRIEVAL.md), then run the following in the checkout with Python 3.12 and Node 24.
 

@@ -29,6 +29,18 @@ Without the checkpoint arguments, `--against` is diagnostic only. An exact copy 
 - `rendering` reports page counts, rotation, geometry, page text and 144 dpi pixel hashes using the indicated PDFium build and local fonts. Review the actual pages and extracted data, including reading order, numbers, images and nonprinting text. Equal renderings can conceal metadata changes, accessibility differences or behavior in another viewer.
 - Existing PDF signatures, interactive features such as forms and actions, and unsupported attachment layouts prevent reissue. The signature check compares declared covered bytes and CMS payloads. It does not evaluate certificate trust or permitted changes. Flat attachment trees and literal or simple Flate streams are supported. Inputs are limited to 64 MiB each, 16 MiB per attachment, 256 entries per view and 300 pages per file. Additional rendering and parsing limits apply.
 
+## Require an additional reader check
+
+For a PDFKit trial on a Mac, generate a report in the isolated checkout. Use a new output path. The helper accepts unrotated pages with a media box starting at zero and applies size limits. It renders at 144 dpi and hashes each complete page. The report contains the SHA-256 of both files and both lists of page digests.
+
+```bash
+swift benchmarks/reader_pdfkit.swift --compare reviewed/report.pdf returned.pdf reader.json
+```
+
+Add **`--reader-report reader.json` to both `verify --against` and `reissue`** whenever this reader is required. `rendering.match` describes PDFium. Inspect `rendering.additional_reader` separately. A single unequal page digest produces `reader_pixel_mismatch` and blocks reissue. The extra check cannot override any other failure. The signed receipt includes `reader_report_sha256` when supplied. The reviewer should compare it with the report they obtained independently and decline approval if it is missing or wrong.
+
+This additional input is optional and unsigned. A file digest binds the input to particular bytes but does not identify who made the report. Only use reports generated under the operator's control. Without this option AIDF measures PDFium alone. A PDFKit report cannot establish how Preview or another app presented the page.
+
 ## Reissue from the reviewed original
 
 Record the returned file's digest from the operator's independent inspection as `RETURNED_SHA256`. Check that it matches `file_sha256` in the comparison report. Retain that report separately. Use the same enrolled publisher that signed the original. Supply its passphrase through the publisher process's protected `AIDF_KEY_PASSPHRASE` environment.

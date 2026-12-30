@@ -125,6 +125,7 @@ export interface AIDFDocument {
       reference_sha256: string; returned_sha256: string;
       previous_checkpoint_root: string; previous_ledger_head: string;
       renderer: string; dpi: 144; render_report_sha256: string;
+      reader_report_sha256?: string;
     };
     source_pdf?: { length: number; sha256: string };
     extraction?: { method: string; status: string; text_streams: number };

@@ -6,8 +6,8 @@
   "engines": {
     "pypdf": {
       "columns": {
-        "reference_sha256": "c8a9c6c41b83f5149b8c224b886c39e1bb417c58d7c2b39936f69fb1c342ca87",
-        "file_sha256": "cf3b7c1d7a725912b245c5f4cecda70cbb40eef9ea0e97fafcddefad98117d89",
+        "reference_sha256": "bd91afbcc36a36abc404b4ad4891cc9c094ca59fee3143e21cadfcb7b1833394",
+        "file_sha256": "af65d6c77a48fc6df7559a9cacae479fdb6a8c79ab664d087b9820109b522b09",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -27,8 +27,8 @@
         "reapproved": true
       },
       "table": {
-        "reference_sha256": "238afde5d4a0b6b840c3cea30350d1ea7a6060f8e3b46aef7d20fdf92fb891d1",
-        "file_sha256": "cc638a750362c0b751a99c1e8b8dd1135254a8c49f1cbe4fe2ce428f19fe37e6",
+        "reference_sha256": "344569b9fce7bdad79594e1b72fceb3e9e981d603414d509fb5639d7cecb8a2c",
+        "file_sha256": "3db9243f19646664f71d1d35c3942b0b9189c4a683e08fbc9acec09c6adb4e19",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -48,8 +48,8 @@
         "reapproved": true
       },
       "scan": {
-        "reference_sha256": "ff6341ea17190f88ee1764e81639415bda1764e227318637a72ca59c4e1d1219",
-        "file_sha256": "c659adf77ba7d4a59ad52d233ab90d687b586fa0e1c931b9c850379e8a9ba5a9",
+        "reference_sha256": "141d65050e8aae7ac57c2ae0345006b7c33dd0cce62165c753fa72001274bc6b",
+        "file_sha256": "b19a91b25662c14ade39022f829f8d20ca85eb94570215b25880827e28f1fe22",
         "status": "hold",
         "review_reasons": [
           "reference_requires_strict_review",
@@ -76,8 +76,8 @@
         "reapproved": false
       },
       "mixed": {
-        "reference_sha256": "d3de0490b466cac8c865956eecbdb61b33e4cd1370c295069e79b764dc06f529",
-        "file_sha256": "2fedfefb829db85ef54fdc4df2993ee7d3e124556bd0af4ae757ea8f19704c20",
+        "reference_sha256": "28ffc686602fd336b9982ba76616df771b59dba038efc6f4a0048bf018e8330a",
+        "file_sha256": "b3a9521178e2829d8226395c1318130a5ad08fca6eb07a73bc5c077e8d0738f5",
         "status": "hold",
         "review_reasons": [
           "reference_requires_strict_review",
@@ -102,8 +102,8 @@
         "reapproved": false
       },
       "non_latin": {
-        "reference_sha256": "c6670a77a72bd0d21e9c8ee24cd15259f1d16891af0d8f1b03a78610aad2dab0",
-        "file_sha256": "6a69da1afd3355ca17d58410850e2616a10b6903db568a02d3dcde7df6d82b32",
+        "reference_sha256": "72ff8a6f884604fb3c78e407504a444a816b8ad7a815d02c3835a93c125f852b",
+        "file_sha256": "784b534169bf8390be65d0476d82b67ed828c07ccc7a6146fe56de2e0cc980ce",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -123,8 +123,8 @@
         "reapproved": true
       },
       "attachment": {
-        "reference_sha256": "3f18917018f4a75c8c14679f6d3e251fc605d2267c34385939052a812aa32a1c",
-        "file_sha256": "20b7454a18c80736bd65f1eca6ad261a594efb6496940bc37b3313dd22754a46",
+        "reference_sha256": "fb562c6277a0a8c8ff38f2ac6756800810c3165e8ef9c529e1e3d5915e582bdb",
+        "file_sha256": "82ee5d92543b25255cb365945c0afbe75905c53eb4ddbd46a801253fa7f58f54",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -144,8 +144,8 @@
         "reapproved": true
       },
       "incremental": {
-        "reference_sha256": "972086fa9a38b579bfb0d4d89431444430857334b95a7f50e53db6d30c1d33ed",
-        "file_sha256": "c2440dbc9c3b9a73a29ba5ee7e71052072b6835056215c27876d4f65715ace4e",
+        "reference_sha256": "a1d72f62de81ffd96fa68308f13028131b935f0c1baf4076de45e3453b98d1bd",
+        "file_sha256": "548de4e82c729410e053020cc5adc0b47700e845aeed71aa9b8cdbffc7edf474",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -165,8 +165,8 @@
         "reapproved": true
       },
       "signed": {
-        "reference_sha256": "ca5f0dd2321f6f0b6bef81dbb51720f267c2b9de5f4e5ac92d1bd9ff055ec2f7",
-        "file_sha256": "41523f6cd0465b2139d0c3fcec2333bc20a3acf1505926af3349ca55a1e04d60",
+        "reference_sha256": "129cb19cdadde8e27458c6cc562341fb78b1540e7ae34f8bbd5ccc8b5eb2e1c3",
+        "file_sha256": "afcf182beb79824ef9ac3fc1df3f443c8b38ce499e554003329b82e12a06c161",
         "status": "hold",
         "review_reasons": [
           "pdf_signature_requires_separate_review",
@@ -191,8 +191,8 @@
     },
     "pdfkit": {
       "columns": {
-        "reference_sha256": "c8a9c6c41b83f5149b8c224b886c39e1bb417c58d7c2b39936f69fb1c342ca87",
-        "file_sha256": "283f31f06268b4b029fb5cf98f0088f0436dd74acaee0ec8c5c1f2b7651f6937",
+        "reference_sha256": "bd91afbcc36a36abc404b4ad4891cc9c094ca59fee3143e21cadfcb7b1833394",
+        "file_sha256": "6cc53fdd569c9f8b6aa7805b9ddf8ab696f17fd1343415705dc2492a0073b19c",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -208,12 +208,17 @@
         "valid": false,
         "strict_valid": false,
         "render_match": true,
+        "native": {
+          "report_sha256": "8c143bffd107fbec855aff78e9641a16f3cbbe158f7f66b22a2ee0b97ef79015",
+          "match": true,
+          "different_pages": []
+        },
         "pages": 2,
         "reapproved": true
       },
       "table": {
-        "reference_sha256": "238afde5d4a0b6b840c3cea30350d1ea7a6060f8e3b46aef7d20fdf92fb891d1",
-        "file_sha256": "47033bca5d4f356dee8985613c27e1026144130aea920421a03ca4e34e954c58",
+        "reference_sha256": "344569b9fce7bdad79594e1b72fceb3e9e981d603414d509fb5639d7cecb8a2c",
+        "file_sha256": "912ebd968dbec87d5604562dca3b5e00bd61fc534c2da9a19a46328f2d5fdb62",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -229,12 +234,17 @@
         "valid": false,
         "strict_valid": false,
         "render_match": true,
+        "native": {
+          "report_sha256": "d9ec66d88dffa1ab2b4c330a7c28252a2cb1c1c0269bbb295c1c477e0abed999",
+          "match": true,
+          "different_pages": []
+        },
         "pages": 1,
         "reapproved": true
       },
       "scan": {
-        "reference_sha256": "ff6341ea17190f88ee1764e81639415bda1764e227318637a72ca59c4e1d1219",
-        "file_sha256": "7323199c6b54a0012a9634c6a8d8f414f6c92ebf7d4c256c1185efc77b607a67",
+        "reference_sha256": "141d65050e8aae7ac57c2ae0345006b7c33dd0cce62165c753fa72001274bc6b",
+        "file_sha256": "b30a329f9f99f376f12add6b6c9fa5bbdb7feff1c01ac6b86fee28eea32ca55c",
         "status": "hold",
         "review_reasons": [
           "reference_requires_strict_review",
@@ -257,12 +267,17 @@
         "valid": false,
         "strict_valid": false,
         "render_match": true,
+        "native": {
+          "report_sha256": "923ace8fa811348e7b3a81c507c0b0936ca64cc23bf2576adee5b28f3eaa695a",
+          "match": true,
+          "different_pages": []
+        },
         "pages": 2,
         "reapproved": false
       },
       "mixed": {
-        "reference_sha256": "d3de0490b466cac8c865956eecbdb61b33e4cd1370c295069e79b764dc06f529",
-        "file_sha256": "d28f9d472519cc5a1074ddcde738fade3ca4814b0ef49ad80dc2ddda9c007d2a",
+        "reference_sha256": "28ffc686602fd336b9982ba76616df771b59dba038efc6f4a0048bf018e8330a",
+        "file_sha256": "a45819c0f153211818f41a52419454d04400fc00c0359b0d5d58944b63a84a29",
         "status": "hold",
         "review_reasons": [
           "reference_requires_strict_review",
@@ -283,12 +298,17 @@
         "valid": false,
         "strict_valid": false,
         "render_match": true,
+        "native": {
+          "report_sha256": "6987d1489f06ac68d465d54faa1f501c2ebcbbeb701cad9a455d15cea4eb1b37",
+          "match": true,
+          "different_pages": []
+        },
         "pages": 1,
         "reapproved": false
       },
       "non_latin": {
-        "reference_sha256": "c6670a77a72bd0d21e9c8ee24cd15259f1d16891af0d8f1b03a78610aad2dab0",
-        "file_sha256": "45fb03c076dae98b2e9d4358dfc9f0f824486ac4b94bda54dbf8c62b5f0124d2",
+        "reference_sha256": "72ff8a6f884604fb3c78e407504a444a816b8ad7a815d02c3835a93c125f852b",
+        "file_sha256": "db86b879f8eee7a7adc292abf42b9bb6dceede7b9fd7841543d4868673bf3b7f",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -304,12 +324,17 @@
         "valid": false,
         "strict_valid": false,
         "render_match": true,
+        "native": {
+          "report_sha256": "701cce406b86fa5e93450f7f55e89b2a5197f07524152098a9a9eb20fb028961",
+          "match": true,
+          "different_pages": []
+        },
         "pages": 1,
         "reapproved": true
       },
       "attachment": {
-        "reference_sha256": "3f18917018f4a75c8c14679f6d3e251fc605d2267c34385939052a812aa32a1c",
-        "file_sha256": "f85fe212482445157403624ff3f3d656016fc4b9266e09a173c9d101fbaf5b2c",
+        "reference_sha256": "fb562c6277a0a8c8ff38f2ac6756800810c3165e8ef9c529e1e3d5915e582bdb",
+        "file_sha256": "849811528b2ac7b2d2df8d45db858bd43cc9bd400dfbdf9c9998135580d71981",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -325,12 +350,17 @@
         "valid": false,
         "strict_valid": false,
         "render_match": true,
+        "native": {
+          "report_sha256": "c66038b624d656074242d10100c98ac61bd6c2fa774108e14ec10b86646eb626",
+          "match": true,
+          "different_pages": []
+        },
         "pages": 1,
         "reapproved": true
       },
       "incremental": {
-        "reference_sha256": "972086fa9a38b579bfb0d4d89431444430857334b95a7f50e53db6d30c1d33ed",
-        "file_sha256": "22dfb70fd5b887e877d4cf92f06d05c9e945ee61689e4e96e4e881d8b6308369",
+        "reference_sha256": "a1d72f62de81ffd96fa68308f13028131b935f0c1baf4076de45e3453b98d1bd",
+        "file_sha256": "0477c3eb49172473ad68d63867241a2b91cd862731e2e2146ec836d2d5949910",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -346,12 +376,17 @@
         "valid": false,
         "strict_valid": false,
         "render_match": true,
+        "native": {
+          "report_sha256": "9fea085d385c4b99060b27c8022c435c4c8964ca7339768c063d7098489e347e",
+          "match": true,
+          "different_pages": []
+        },
         "pages": 1,
         "reapproved": true
       },
       "signed": {
-        "reference_sha256": "ca5f0dd2321f6f0b6bef81dbb51720f267c2b9de5f4e5ac92d1bd9ff055ec2f7",
-        "file_sha256": "9f1af2a1b82aac4bf00db95d97db7f5da98ec60f01b4b84ac3a395338ed44198",
+        "reference_sha256": "129cb19cdadde8e27458c6cc562341fb78b1540e7ae34f8bbd5ccc8b5eb2e1c3",
+        "file_sha256": "14e0548ed115de66138153b73fc380a1502c1bcdac6c10f8c69348788c016cf7",
         "status": "hold",
         "review_reasons": [
           "pdf_signature_requires_separate_review",
@@ -370,9 +405,48 @@
         "valid": false,
         "strict_valid": false,
         "render_match": true,
+        "native": {
+          "report_sha256": "97f684928e602df3c5d36e116cbb23836d937650ea6bbc447d03ecad90fd77cc",
+          "match": true,
+          "different_pages": []
+        },
         "pages": 1,
         "reapproved": false
       }
+    }
+  },
+  "pdfkit_rendering": {
+    "columns": {
+      "wrapped_render_match": true,
+      "resaved_render_match": true
+    },
+    "table": {
+      "wrapped_render_match": true,
+      "resaved_render_match": true
+    },
+    "scan": {
+      "wrapped_render_match": true,
+      "resaved_render_match": true
+    },
+    "mixed": {
+      "wrapped_render_match": true,
+      "resaved_render_match": true
+    },
+    "non_latin": {
+      "wrapped_render_match": true,
+      "resaved_render_match": true
+    },
+    "attachment": {
+      "wrapped_render_match": true,
+      "resaved_render_match": true
+    },
+    "incremental": {
+      "wrapped_render_match": true,
+      "resaved_render_match": true
+    },
+    "signed": {
+      "wrapped_render_match": true,
+      "resaved_render_match": true
     }
   }
 }

@@ -150,12 +150,14 @@ def _cmd_verify(args: argparse.Namespace) -> int:
             from .resave import compare_resave
             comparison = compare_resave(args.against, args.file, trusted_keys=args.trusted_keys,
                                         approved_files=args.approved_files, checkpoint_keys=args.checkpoint_keys,
-                                        checkpoint_root=args.checkpoint_root)
+                                        checkpoint_root=args.checkpoint_root, reader_report=args.reader_report)
             if args.json:
                 print(json.dumps(comparison, indent=2))
             else:
                 _print_comparison(comparison)
             return 0 if comparison["strict_valid" if args.strict else "valid"] else 1
+        if args.reader_report is not None:
+            raise ValueError("--reader-report requires --against.")
         c = load_container(args.file)
         report = verify_container(c, trusted_keys=args.trusted_keys)
         if args.approved_files or args.checkpoint_root or args.checkpoint_keys:
@@ -235,6 +237,9 @@ def _print_comparison(result: dict) -> None:
     print(f"  Returned SHA-256: {result['file_sha256']}")
     if rendering["different_pages"]:
         print("  Changed pages:", ", ".join(map(str, rendering["different_pages"])))
+    if "additional_reader" in rendering:
+        changed = rendering["additional_reader"]["different_pages"]
+        print("  Additional reader:", "match" if not changed else "changed pages " + ", ".join(map(str, changed)))
     if result["review_reasons"]:
         print("  Review flags:", ", ".join(result["review_reasons"]))
     if not result["exact_bytes"]:
@@ -253,7 +258,7 @@ def _cmd_reissue(args: argparse.Namespace) -> int:
         result = reissue_resave(args.against, args.file, args.output, publisher=publisher,
                                 reviewed_sha256=args.reviewed_sha256, trusted_keys=args.trusted_keys,
                                 approved_files=args.approved_files, checkpoint_keys=args.checkpoint_keys,
-                                checkpoint_root=args.checkpoint_root)
+                                checkpoint_root=args.checkpoint_root, reader_report=args.reader_report)
     except (ValueError, OSError, ImportError, RuntimeError, KeyError, TypeError, AttributeError, IndexError) as exc:
         print(json.dumps({"status": "withheld", "error": str(exc)}))
         return 2
@@ -1161,6 +1166,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ver = sub.add_parser("verify", help="Verify signed layers, ledger and supported claims")
     p_ver.add_argument("file")
     p_ver.add_argument("--against", type=Path, help="Compare a returned PDF to an original with aidf[layout]")
+    p_ver.add_argument("--reader-report", type=Path, help="Require additional reader pixel hashes to match")
     p_ver.add_argument("--trusted-keys", default=None, help="JSON file with trusted signer public keys (separates intact vs trusted_signer)")
     p_ver.add_argument("--json", action="store_true")
     p_ver.add_argument("--strict", action="store_true", help="Require publisher trust and strict checks. With --against also require a pinned checkpoint.")
@@ -1172,6 +1178,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_reissue = sub.add_parser("reissue", help="Issue a new signed revision from a reviewed original after a rewrite")
     p_reissue.add_argument("file", type=Path, help="Returned PDF to compare without importing its contents")
     p_reissue.add_argument("--against", type=Path, required=True, help="Independently approved original")
+    p_reissue.add_argument("--reader-report", type=Path, help="Require additional reader pixel hashes to match")
     p_reissue.add_argument("--reviewed-sha256", required=True, help="Operator-reviewed digest of the returned PDF")
     p_reissue.add_argument("--publisher-key", type=Path, required=True, help="Original publisher's hybrid private key")
     p_reissue.add_argument("--trusted-keys", type=Path, required=True, help="Publisher allowlist")

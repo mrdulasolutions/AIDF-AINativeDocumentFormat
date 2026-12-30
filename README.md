@@ -39,6 +39,8 @@ Review the original and the extracted data side by side. Install `pip install '.
 
 ## Verify a reviewed copy
 
+For a PDFKit trial, provide the [additional reader report](docs/RESAVE.md#require-an-additional-reader-check) at comparison and reissue. Some saved copies differed by a few pixels on a hosted Intel Mac. Any reported page mismatch blocks reissue.
+
 **Use isolated test data only.** An [independent review](docs/INDEPENDENT_REVIEW.md) remains open. Require a supervising operator for all agent access. The default CLI, viewer and write-capable MCP server are local owner tools.
 
 1. Provision separate [publisher and reviewer keys](docs/KEY_LIFECYCLE.md). Check the publisher with `aidf verify reviewed/report.pdf --trusted-keys publishers.json --strict --json`. A default verification pass can mean a file is intact with an unknown signer.

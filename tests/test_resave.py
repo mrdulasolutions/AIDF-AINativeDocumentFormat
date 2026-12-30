@@ -121,6 +121,32 @@ class ResaveTests(unittest.TestCase):
             self.issue()
         self.assertFalse(self.output.exists())
 
+    def test_second_reader_can_veto_but_never_approve(self):
+        path = self.root / "reader.json"
+        record = {"format": "aidf-reader-v1", "dpi": 144, "reference_sha256": sha(self.original),
+                  "returned_sha256": sha(self.returned), "reference": ["a" * 64], "candidate": ["b" * 64]}
+        path.write_text(json.dumps(record))
+        result = compare_resave(self.original, self.returned, reader_report=path, **self.config)
+        self.assertTrue(result["rendering"]["pixel_match"])
+        self.assertEqual(result["rendering"]["additional_reader"]["different_pages"], [1])
+        self.assertEqual(result["status"], "hold")
+        with self.assertRaisesRegex(ValueError, "reader_pixel_mismatch"):
+            self.issue(reader_report=path)
+        self.assertFalse(self.output.exists())
+        for changes in (dict(reference_sha256="0" * 64), dict(returned_sha256="0" * 64),
+                        dict(candidate=[]), dict(reference=["bad"]), dict(dpi=72)):
+            path.write_text(json.dumps({**record, **changes}))
+            with self.assertRaises(ValueError):
+                self.issue(reader_report=path)
+        record["candidate"] = record["reference"]
+        path.write_text(json.dumps(record))
+        result = compare_resave(self.original, self.returned, reader_report=path, **self.config)
+        self.assertTrue(result["eligible_for_reissue"])
+        self.assertFalse(result["valid"])
+        self.assertEqual(result["rendering"]["additional_reader"]["report_sha256"], sha(path))
+        code, _ = cli("verify", self.returned, "--json", "--reader-report", path)
+        self.assertEqual(code, 2)
+
     def test_locked_and_existing_output(self):
         self.output.write_bytes(b"existing")
         with self.assertRaisesRegex(ValueError, "existing"):
@@ -163,7 +189,12 @@ class ResaveTests(unittest.TestCase):
         public.write_text(json.dumps(self.keys["trusted_keys"]))
         reviews.write_text(json.dumps(self.keys["checkpoint_keys"]))
         save_hybrid_keypair(self.author, key)
-        flags = ["--against", self.original, "--trusted-keys", public, "--checkpoint-keys", reviews,
+        reader = self.root / "reader.json"
+        reader.write_text(json.dumps({"format": "aidf-reader-v1", "dpi": 144, "reference_sha256": sha(self.original),
+                                      "returned_sha256": sha(self.returned), "reference": ["a" * 64],
+                                      "candidate": ["a" * 64]}))
+        flags = ["--against", self.original, "--reader-report", reader,
+                 "--trusted-keys", public, "--checkpoint-keys", reviews,
                  "--approved-files", self.config["approved_files"], "--checkpoint-root", self.config["checkpoint_root"]]
         code, report = cli("verify", self.returned, "--json", "--strict", *flags)
         self.assertEqual(code, 1, report)
@@ -187,6 +218,7 @@ class ResaveTests(unittest.TestCase):
         self.assertEqual(doc.ledger["blocks"][:-1], self.baseline.ledger["blocks"])
         self.assertEqual(doc.state["events"], self.baseline.state["events"])
         self.assertEqual(doc.semantic["reissue"]["returned_sha256"], sha(self.returned))
+        self.assertEqual(doc.semantic["reissue"]["reader_report_sha256"], sha(reader))
         self.assertEqual(doc.semantic["reissue"]["previous_checkpoint_root"], self.config["checkpoint_root"])
         self.assertEqual(doc.manifest["parent_doc_id"], self.baseline.manifest["doc_id"])
         self.assertNotEqual(doc.manifest["doc_id"], doc.manifest["parent_doc_id"])
