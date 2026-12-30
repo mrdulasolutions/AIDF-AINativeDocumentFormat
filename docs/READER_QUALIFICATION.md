@@ -28,9 +28,16 @@ Each match consumes a contiguous sequence of whole whitespace-separated tokens o
 | Google Chrome 159.0.8154.113 built-in Download, headless macOS | 8/8 first-page viewports match, 10/10 PDFium pages match | 8/8 match | 8/8 byte-identical downloads |
 | PDFKit write, macOS 27.2.1 | 10/10 match | 8/8 match | **0/8 pass** |
 | pypdf 6.21.4 full rewrite | 10/10 match | 8/8 match | **0/8 pass** |
-| Preview Save As, Acrobat Save As, Chrome edited save, mobile readers | Unmeasured | Unmeasured | Unqualified |
+| [Preview 11.0 Save As](evidence/preview-resave.json), macOS 27.2.1, attachment case only | 1/1 PDFium page matched | 1/1 matched | **0/1 pass** |
+| [Chrome edited form](CHROME_RESAVE.md), headless in-memory destination | Field changed | All nine layers matched | **0/1 pass** |
+| [PDFKit write on iOS 27.2 Simulator](IOS_RESAVE.md) | 10/10 match | 8/8 match | **0/8 pass** |
+| Acrobat Save As, physical mobile apps, native Chrome edited save | Unmeasured | Unmeasured | Unqualified |
 
-PDFium renders every source, wrapper and saved copy at 144 dpi and compares page count, pixel dimensions, rotation and pixel hashes within the run. PDFKit independently draws all pages before and after writing, also at 144 dpi. CoreGraphics emitted a generic PDF diagnostic during this run. All render and write checks completed. PDFKit is a framework. Preview itself remains untested. The Chrome check uses a new temporary browser profile, waits for a stable nonblank first-page viewport, clicks the viewer's own Download control, and reopens that copy. It exercises a download without edits.
+The [reissue drill](RESAVE.md) kept all 24 rewrites from macOS PDFKit, iOS Simulator PDFKit and pypdf outside the original approval. Across the three engines, 15 new revisions passed fresh test approval and nine cases stayed on hold. These counts repeat the same eight fixtures on each engine.
+
+Preview's Save As sheet created one separate copy of the attachment fixture. Its file picker stopped responding on the next fixture, leaving seven unmeasured. The test checkpoint for that comparison was made retrospectively from the recorded original. The new comparison reported a match on pages and layers. No Preview reissue was performed.
+
+PDFium renders every source, wrapper and saved copy at 144 dpi and compares page count, pixel dimensions, rotation and pixel hashes within the run. PDFKit independently draws all pages before and after writing, also at 144 dpi. CoreGraphics emitted a generic PDF diagnostic during this run. All render and write checks completed. The PDFKit trials cover the framework. The Chrome download check uses a new temporary browser profile, waits for a stable nonblank first-page viewport, clicks the viewer's own Download control, and reopens that copy. It exercises a download without edits.
 
 An independent pypdf inspection compares the sorted names and SHA-256 digests of decoded streams in both the active EmbeddedFiles tree and catalog /AF array to the source attachments plus the expected AIDF layer bytes. A second check compares the source signature's covered bytes and CMS payload against the original. It makes no certificate trust, permitted-change or DocMDP determination. The signature record changed in both rewrite workflows. Keep the original signed wrapper. Reverify any file returned by another application before using its layers.
 

@@ -8,7 +8,7 @@
 | 0.6 extraction | [Eight fixtures](READER_QUALIFICATION.md) with 54 phrases on ten synthetic pages. Default extraction found 42, layout with OCR found 52. Both missed two raster values on a mixed page and interleaved columns. | Cleared representative documents, actual table semantics, page order and critical value accuracy. |
 | 0.7 search | [Labeled retrieval](evidence/retrieval.json) ranked 9/12 paraphrases first with MiniLM and 1/12 by default. Both matched 12/12 exact questions and rejected 6/6 unrelated questions. Repeated attended calls reuse one authorized index. | Workload-specific holdout queries, throughput and memory limits, per-host human consent and egress controls. |
 | 0.8 custody | [Local custody checks](evidence/custody.json) exercised key lifecycle, provider doubles and a network-blocked AWS emulator. Signing remains local. | Live least-privilege access, audit records, provider failures, actual hardware boundaries and independent positive standards fixtures. |
-| Reader compatibility | Chrome's native download retained all eight test copies. PDFKit and pypdf rewrites preserved pixels and attachment identity but each broke source binding in all eight. | Actual Preview and Acrobat Save As, edited Chrome saves and mobile workflows. |
+| Reader compatibility | Chrome download retained all eight test copies. [Three rewrite trials](RESAVE.md) held all 24 changed files. Preview Save As lost source binding on the single tested file. The headless Chrome form change was detected. | Remaining Preview cases, Acrobat Save As, native Chrome edited saves and physical mobile workflows. |
 | 1.0 operations | Workflow checks include installed Python and JavaScript consumers, strict verification, approval revocation and restore. | External audit and retest, monitored deployment, incident response and independently observed recovery. |
 
 ### Independent format results
@@ -21,7 +21,7 @@ The bundled `examples/atlas_report_2026.aidf.pdf` has SHA-256 `d6fab718bfe220e31
 
 ### Reproduce
 
-Local Python 3.12 runs with all optional engines passed 88 tests. The versioned fidelity, browser, PDFKit, provider and standards checks are separate from that count. See the [CI runs](https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat/actions/workflows/ci.yml) for hosted results by commit. Require a complete green matrix and verify SHA256SUMS for the exact published artifacts.
+The 0.5.1 checkout passed 119 Python 3.12 tests with optional engines enabled. The versioned fidelity, browser, PDFKit, provider and standards checks are separate from that count. See the [CI runs](https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat/actions/workflows/ci.yml) for hosted results by commit. Require a complete green matrix and verify SHA256SUMS for the exact published artifacts.
 
 Run the [core checks](../CONTRIBUTING.md). The [normal workflow](../.github/workflows/ci.yml) also installs a wheel in a clean environment and runs the drill. The [manual workflow](../.github/workflows/release-checks.yml) provisions optional model files, runs the benchmarks and browser tests, and checks PDFKit on macOS. It never contacts a live key provider. For local reproduction, follow [layout setup](LAYOUT.md) and [retrieval setup](RETRIEVAL.md), then run the following in the checkout with Python 3.12 and Node 24.
 

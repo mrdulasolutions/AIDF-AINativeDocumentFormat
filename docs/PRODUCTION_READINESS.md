@@ -6,7 +6,7 @@
 
 1. Create distinct publisher and review identities using the [key lifecycle guide](KEY_LIFECYCLE.md). Verify fingerprints out of band. Keep private keys off the reading service.
 2. Use synthetic fixtures and compare pages, signs, units, fields, tables and attachments. Require a strict pass plus visual review. Missing text, recognized mixed images and OCR put content on hold. A text comparison can pass with missing values. See [reader qualification](READER_QUALIFICATION.md).
-3. Have a second operator [sign a whole-file checkpoint](CHECKPOINTS.md). Retain its registry and current digest in independent storage. Hold any re-save, edit, note or trust change pending re-verification.
+3. Have a second operator [sign a whole-file checkpoint](CHECKPOINTS.md). Retain its registry and current digest in independent storage. Hold any re-save, edit, note or trust change pending re-verification. Use the [comparison and reissue workflow](RESAVE.md) for a supported reader rewrite.
 4. Run the [attended MCP configuration](CONNECT_YOUR_AI.md) with read-only inputs, independent publisher and reviewer lists, and a pinned registry. Require confirmation for each request and enforce network isolation outside AIDF. Legacy digest-only approval lists lack the reviewer signature and independent pin.
 5. On revocation, stop the reader, isolate affected copies, update public key stores and review records, and verify known-good recovery before restart. Test both rejected and accepted files. The [installed-package drill](../tests/check_pilot.py) exercises these steps with isolated synthetic identities. Actual two-person approval and off-host restoration remain operator exercises.
 

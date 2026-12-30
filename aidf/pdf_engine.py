@@ -806,11 +806,11 @@ def append_embedded_file_update(
     if target_stream_num is None:
         raise ValueError(f"Embedded file '{target_name}' not found for incremental update")
 
-    # Find previous startxref for /Prev pointer
-    m_prev = re.search(rb"startxref\s+(\d+)\s+%%EOF\s*$", pdf_bytes[-2048:])
-    assert m_prev is not None
-    prev_xref = int(m_prev.group(1))
+    body = _embedded_json_stream(new_data, mod_date, compress)
+    return _append_pdf_objects(pdf_bytes, {target_stream_num: body}, trailer, prev_size)
 
+
+def _embedded_json_stream(new_data: bytes, mod_date: Optional[str], compress: bool = True) -> bytes:
     md5_hex = hashlib.md5(new_data).hexdigest().upper()  # MD5 required by ISO 32000 /Params /CheckSum
     mdate = _pdf_date(mod_date)
     ef_header = (
@@ -831,20 +831,31 @@ def append_embedded_file_update(
             + b"\nendstream"
         )
 
+    return stream_body
+
+
+def _append_pdf_objects(pdf_bytes: bytes, objects: Dict[int, bytes],
+                        trailer: Dict[str, str], prev_size: int) -> bytes:
+    """Replace existing generation-zero objects together in a single revision."""
+    m_prev = re.search(rb"startxref\s+(\d+)\s+%%EOF\s*$", pdf_bytes[-2048:])
+    if not m_prev or not objects or any(n <= 0 or n >= prev_size for n in objects):
+        raise ValueError("Invalid incremental revision or target object number.")
+    prev_xref = int(m_prev.group(1))
     out = bytearray(pdf_bytes)
     if not out.endswith(b"\n"):
         out.extend(b"\n")
-    new_obj_offset = len(out)
-    out.extend(f"{target_stream_num} 0 obj\n".encode("ascii"))
-    out.extend(stream_body)
-    out.extend(b"\nendobj\n")
+    entries = []
+    for number, body in sorted(objects.items()):
+        entries.append(f"{number} 1\n{len(out):010d} 00000 n \n")
+        out.extend(f"{number} 0 obj\n".encode("ascii"))
+        out.extend(body)
+        out.extend(b"\nendobj\n")
 
     new_xref_pos = len(out)
     info_part = f" /Info {trailer['Info']}" if "Info" in trailer else ""
     out.extend(
         (
-            f"xref\n0 1\n0000000000 65535 f \n{target_stream_num} 1\n"
-            f"{new_obj_offset:010d} 00000 n \n"
+            f"xref\n0 1\n0000000000 65535 f \n{''.join(entries)}"
             f"trailer\n<< /Size {prev_size} /Root {trailer['Root']}{info_part} /Prev {prev_xref} >>\n"
             f"startxref\n{new_xref_pos}\n%%EOF\n"
         ).encode("ascii")

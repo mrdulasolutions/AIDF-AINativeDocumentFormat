@@ -1,0 +1,121 @@
+{
+  "trial": "Apple Preview 11.0 macOS 27.2.1 Save As",
+  "spec_sha256": "0d2f5f805aab3c436f100a346116b0eff3c376dec1882647f7bb756de9930693",
+  "case": "attachment",
+  "completed": 1,
+  "planned": 8,
+  "scope": "Only the attachment case completed. Test checkpoint created retrospectively from the original fixture. No reissue attempted.",
+  "inspection": {
+    "same_file_as_wrapper": false,
+    "source_prefix": false,
+    "source_attachments_present": true,
+    "name_tree_exact": true,
+    "associated_files_exact": true,
+    "original_signature_bytes_match": null,
+    "pdfium_page_hashes_match": true,
+    "aidf_valid": false,
+    "source_status": "mismatch",
+    "preserved": false,
+    "saved_sha256": "8ee03dee9ed8babc4320c085ad2efb2e3ebd3a7e7b43264048370ed6d6631a9f"
+  },
+  "comparison": {
+    "scope": "resave_comparison",
+    "status": "review_for_reissue",
+    "valid": false,
+    "strict_valid": false,
+    "exact_bytes": false,
+    "checkpoint_matches_copy": false,
+    "reference_sha256": "30283e23584ec1e4d22e3313a7876ee9d836eebf067d7e1466f54a628626756c",
+    "file_sha256": "8ee03dee9ed8babc4320c085ad2efb2e3ebd3a7e7b43264048370ed6d6631a9f",
+    "reference_publisher": "sha256:d3468e47ca7b1887d435ed878e7592c68d97379a94644f8f25486614f4d5e507",
+    "reference_checkpoint": true,
+    "reference_review_reasons": [],
+    "signed_layers_match": true,
+    "source_prefix_matches": false,
+    "attachments": {
+      "match": true,
+      "layers_match": true,
+      "pdf_signature_status": "absent",
+      "interactive_content": false,
+      "diagnostics": []
+    },
+    "rendering": {
+      "renderer": "PDFium 161.0.8216.0@sourcebuild-toolchained (pypdfium2 5.16.1)",
+      "dpi": 144,
+      "reference_pages": 1,
+      "candidate_pages": 1,
+      "pages": [
+        {
+          "page": 1,
+          "reference": {
+            "width": 1224,
+            "height": 1584,
+            "width_pt": 612.0,
+            "height_pt": 792.0,
+            "rotation": 0,
+            "page_box": [
+              0.0,
+              0.0,
+              612.0,
+              792.0
+            ],
+            "media_box": [
+              0.0,
+              0.0,
+              612.0,
+              792.0
+            ],
+            "crop_box": [
+              0.0,
+              0.0,
+              612.0,
+              792.0
+            ],
+            "characters": 46,
+            "text_sha256": "94709852200fea9cd39753243399f002ef536151a01e6863eeae75728d54f086",
+            "pixel_sha256": "ddeb213de828acabcb9b1d1ce8492b91e0df436c1db80c11f889578fbdfd0200"
+          },
+          "candidate": {
+            "width": 1224,
+            "height": 1584,
+            "width_pt": 612.0,
+            "height_pt": 792.0,
+            "rotation": 0,
+            "page_box": [
+              0.0,
+              0.0,
+              612.0,
+              792.0
+            ],
+            "media_box": [
+              0.0,
+              0.0,
+              612.0,
+              792.0
+            ],
+            "crop_box": [
+              0.0,
+              0.0,
+              612.0,
+              792.0
+            ],
+            "characters": 46,
+            "text_sha256": "94709852200fea9cd39753243399f002ef536151a01e6863eeae75728d54f086",
+            "pixel_sha256": "ddeb213de828acabcb9b1d1ce8492b91e0df436c1db80c11f889578fbdfd0200"
+          },
+          "geometry_match": true,
+          "pixel_match": true,
+          "text_match": true,
+          "match": true
+        }
+      ],
+      "different_pages": [],
+      "match": true,
+      "pixel_match": true,
+      "geometry_match": true,
+      "text_match": true
+    },
+    "eligible_for_reissue": true,
+    "review_reasons": []
+  }
+}

@@ -54,6 +54,9 @@ jobs:
           python -m venv "$RUNNER_TEMP/pilot"
           "$RUNNER_TEMP/pilot/bin/python" -m pip install --no-deps "$RUNNER_TEMP"/dist/*.whl
           "$RUNNER_TEMP/pilot/bin/python" -I tests/check_pilot.py
+          "$RUNNER_TEMP/pilot/bin/python" -m pip install 'pypdf>=6,<7' 'pypdfium2>=5.16,<6' jsonschema==4.25.1
+          "$RUNNER_TEMP/pilot/bin/python" -I tests/test_resave.py -v
+          "$RUNNER_TEMP/pilot/bin/python" -I -m unittest discover -s tests -p 'test_*compare.py' -v
 
       - name: Type-check and install the SDK in a clean consumer
         if: matrix.python == '3.12'

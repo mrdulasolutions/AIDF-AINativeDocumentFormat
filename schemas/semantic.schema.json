@@ -7,6 +7,22 @@
   "properties": {
     "aidf_version": { "type": "string" },
     "root_id": { "type": "string" },
+    "reissue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "reference_sha256", "returned_sha256", "previous_checkpoint_root",
+                   "previous_ledger_head", "renderer", "dpi", "render_report_sha256"],
+      "properties": {
+        "format": { "const": "aidf-reissue-v1" },
+        "renderer": { "type": "string", "minLength": 1 },
+        "dpi": { "const": 144 },
+        "reference_sha256": { "$ref": "#/$defs/digest" },
+        "returned_sha256": { "$ref": "#/$defs/digest" },
+        "previous_checkpoint_root": { "$ref": "#/$defs/digest" },
+        "previous_ledger_head": { "$ref": "#/$defs/digest" },
+        "render_report_sha256": { "$ref": "#/$defs/digest" }
+      }
+    },
     "reading_order": { "type": "array", "items": { "type": "string" } },
     "source_pdf": {
       "type": "object",
@@ -119,6 +135,7 @@
     }
   },
   "$defs": {
+    "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
     "sourcePages": {
       "type": "array",
       "uniqueItems": true,

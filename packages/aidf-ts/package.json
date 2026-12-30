@@ -1,6 +1,6 @@
 {
   "name": "@aidf/core",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "AIDF beta TypeScript SDK for parsing PDF associated files, checking signed data layers and searching offline.",
   "type": "module",
   "main": "./dist/index.js",

@@ -35,7 +35,7 @@ python3 -m aidf.cli visual-check report.aidf.pdf
 python3 -m aidf.cli report report.aidf.pdf
 ```
 
-Review the original and the extracted data side by side. Install `pip install '.[pdf]'` for existing attachments and PDF name trees. Unsupported nested attachment trees stop conversion. [Reader trials](docs/READER_QUALIFICATION.md) found missed raster amounts and reading-order errors. A reader re-save can invalidate an otherwise unchanged-looking document.
+Review the original and the extracted data side by side. Install `pip install '.[pdf]'` for existing attachments and PDF name trees. Unsupported nested attachment trees stop conversion. [Reader trials](docs/READER_QUALIFICATION.md) found missed raster amounts and reading-order errors. A reader re-save can invalidate an otherwise unchanged-looking document. With `.[layout]` installed, `aidf verify returned.pdf --against reviewed/report.pdf --json` compares the complete file, active attachments and rendered pages. Changed copies stay on hold. The [reissue guide](docs/RESAVE.md) explains when the publisher can create a new revision from the approved original.
 
 ## Verify a reviewed copy
 
@@ -70,7 +70,7 @@ Require exit 0, `strict_valid` and `checkpoint.valid`. Exit 1 means a negative v
 
 The [local evidence and release gates](docs/RELEASE_EVIDENCE.md) include reproducible synthetic benchmarks, browser and PDFKit checks, and the independent validator results. Atlas fails PDF/A-4f validation and has no embedded C2PA credential.
 
-**0.5.0 is a supervised beta.** Check SHA256SUMS against the three packages on the [GitHub release](https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat/releases/tag/v0.5.0). See the [changelog](CHANGELOG.md), [security model](SECURITY.md) and [readiness checklist](docs/PRODUCTION_READINESS.md). No independent cryptographic audit, FIPS module validation, C2PA certification or blanket PDF/A conformance is claimed.
+**This checkout targets 0.5.1, a supervised beta.** The previous packaged release is 0.5.0. Check SHA256SUMS against the three packages on the [GitHub release](https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat/releases/tag/v0.5.0). See the [changelog](CHANGELOG.md), [security model](SECURITY.md) and [readiness checklist](docs/PRODUCTION_READINESS.md). No independent cryptographic audit, FIPS module validation, C2PA certification or blanket PDF/A conformance is claimed.
 
 [Connect an AI client](docs/CONNECT_YOUR_AI.md) · [Technical guide](docs/TECH_DEEP_DIVE.md) · [Format draft](docs/SPEC.md) · [Batch and keys](docs/ENTERPRISE.md) · [Glossary](docs/GLOSSARY.md) · [Contributing and tests](CONTRIBUTING.md)
 

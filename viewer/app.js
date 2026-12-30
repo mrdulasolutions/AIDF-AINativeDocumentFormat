@@ -1340,7 +1340,9 @@ function renderSummaryTab(root) {
       ? `Signed layers intact · ${flaggedSections} section${flaggedSections === 1 ? "" : "s"} flagged`
       : "Signed layers intact");
   const heroDesc = !allGood
-    ? "One of the integrity checks failed. Open Trust for details."
+    ? (v.sourcePdfStatus === "mismatch"
+      ? "Signed source bytes changed. Hold this copy and compare it with the reviewed original."
+      : "One of the integrity checks failed. Open Trust for details.")
     : "Signer identity is unverified. Check the original pages before relying on extracted data." +
       (state.layers.semantic.extraction?.status === "no_text" ? " No text extracted. This PDF may need OCR." : "") +
       (v.sourcePdfStatus === "legacy_unbound" ? " The original PDF has no signed source hash." : "");
@@ -2009,6 +2011,8 @@ function renderTrustTab(root) {
         <div>
           <h3 class="card-title">Signed data and integrity</h3>
           <p class="card-sub">This viewer checks embedded keys. Verify signer identity separately with a trusted key list.</p>
+          ${v.sourcePdfStatus === "mismatch" ? '<p class="card-sub">Source mismatch. A reader may have rewritten the PDF. Use the AIDF CLI to compare the reviewed original before proceeding.</p>' : ""}
+          ${state.layers.semantic.reissue?.format === "aidf-reissue-v1" ? '<p class="card-sub">The layers record a reissue. Check the independent approval for this exact revision before use.</p>' : ""}
         </div>
         <span class="badge ${v.sigOk && v.merkleOk ? "badge-ok" : "badge-danger"}">${v.sigOk && v.merkleOk ? "Verified" : "Issue"}</span>
       </div>

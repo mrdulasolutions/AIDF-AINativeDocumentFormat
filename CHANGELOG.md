@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1 — supervised beta candidate
+
+- Added [reader comparison and publisher reissue](docs/RESAVE.md). Changed copies cannot inherit the reviewed file's checkpoint. A fresh revision requires separate reviewer approval.
+- Compared exact file bytes, both active attachment inventories, signature coverage, geometry, PDFium text and page pixels. Added a signed reissue receipt and preserved previous ledger and event history.
+- Added [reader evidence](docs/READER_QUALIFICATION.md) for one Preview Save As, a Chrome form edit with an in-memory destination and iOS Simulator PDFKit. Extended installed-wheel and macOS CI checks.
+
 ## 0.5.0 — supervised beta
 
 - Added external review signatures over finished PDF bytes, ledger and event heads. Attended MCP requires a separate registry pin, verifies author and reviewer trust, restricts tools, and reuses a single authorized semantic index.

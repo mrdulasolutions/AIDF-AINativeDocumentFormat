@@ -1,0 +1,378 @@
+{
+  "corpus_sha256": "0d2f5f805aab3c436f100a346116b0eff3c376dec1882647f7bb756de9930693",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "pypdf": "6.21.4",
+  "pypdfium2": "5.16.1",
+  "engines": {
+    "pypdf": {
+      "columns": {
+        "reference_sha256": "c8a9c6c41b83f5149b8c224b886c39e1bb417c58d7c2b39936f69fb1c342ca87",
+        "file_sha256": "cf3b7c1d7a725912b245c5f4cecda70cbb40eef9ea0e97fafcddefad98117d89",
+        "status": "review_for_reissue",
+        "review_reasons": [],
+        "reference_review_reasons": [],
+        "source_prefix_matches": false,
+        "signed_layers_match": true,
+        "attachments": {
+          "match": true,
+          "layers_match": true,
+          "pdf_signature_status": "absent",
+          "interactive_content": false,
+          "diagnostics": []
+        },
+        "valid": false,
+        "strict_valid": false,
+        "render_match": true,
+        "pages": 2,
+        "reapproved": true
+      },
+      "table": {
+        "reference_sha256": "238afde5d4a0b6b840c3cea30350d1ea7a6060f8e3b46aef7d20fdf92fb891d1",
+        "file_sha256": "cc638a750362c0b751a99c1e8b8dd1135254a8c49f1cbe4fe2ce428f19fe37e6",
+        "status": "review_for_reissue",
+        "review_reasons": [],
+        "reference_review_reasons": [],
+        "source_prefix_matches": false,
+        "signed_layers_match": true,
+        "attachments": {
+          "match": true,
+          "layers_match": true,
+          "pdf_signature_status": "absent",
+          "interactive_content": false,
+          "diagnostics": []
+        },
+        "valid": false,
+        "strict_valid": false,
+        "render_match": true,
+        "pages": 1,
+        "reapproved": true
+      },
+      "scan": {
+        "reference_sha256": "ff6341ea17190f88ee1764e81639415bda1764e227318637a72ca59c4e1d1219",
+        "file_sha256": "c659adf77ba7d4a59ad52d233ab90d687b586fa0e1c931b9c850379e8a9ba5a9",
+        "status": "hold",
+        "review_reasons": [
+          "reference_requires_strict_review",
+          "missing_reference_checkpoint"
+        ],
+        "reference_review_reasons": [
+          "no_extracted_text",
+          "pages_without_text",
+          "text_comparison_inconclusive_or_failed"
+        ],
+        "source_prefix_matches": false,
+        "signed_layers_match": true,
+        "attachments": {
+          "match": true,
+          "layers_match": true,
+          "pdf_signature_status": "absent",
+          "interactive_content": false,
+          "diagnostics": []
+        },
+        "valid": false,
+        "strict_valid": false,
+        "render_match": true,
+        "pages": 2,
+        "reapproved": false
+      },
+      "mixed": {
+        "reference_sha256": "d3de0490b466cac8c865956eecbdb61b33e4cd1370c295069e79b764dc06f529",
+        "file_sha256": "2fedfefb829db85ef54fdc4df2993ee7d3e124556bd0af4ae757ea8f19704c20",
+        "status": "hold",
+        "review_reasons": [
+          "reference_requires_strict_review",
+          "missing_reference_checkpoint"
+        ],
+        "reference_review_reasons": [
+          "image_content_requires_review"
+        ],
+        "source_prefix_matches": false,
+        "signed_layers_match": true,
+        "attachments": {
+          "match": true,
+          "layers_match": true,
+          "pdf_signature_status": "absent",
+          "interactive_content": false,
+          "diagnostics": []
+        },
+        "valid": false,
+        "strict_valid": false,
+        "render_match": true,
+        "pages": 1,
+        "reapproved": false
+      },
+      "non_latin": {
+        "reference_sha256": "c6670a77a72bd0d21e9c8ee24cd15259f1d16891af0d8f1b03a78610aad2dab0",
+        "file_sha256": "6a69da1afd3355ca17d58410850e2616a10b6903db568a02d3dcde7df6d82b32",
+        "status": "review_for_reissue",
+        "review_reasons": [],
+        "reference_review_reasons": [],
+        "source_prefix_matches": false,
+        "signed_layers_match": true,
+        "attachments": {
+          "match": true,
+          "layers_match": true,
+          "pdf_signature_status": "absent",
+          "interactive_content": false,
+          "diagnostics": []
+        },
+        "valid": false,
+        "strict_valid": false,
+        "render_match": true,
+        "pages": 1,
+        "reapproved": true
+      },
+      "attachment": {
+        "reference_sha256": "3f18917018f4a75c8c14679f6d3e251fc605d2267c34385939052a812aa32a1c",
+        "file_sha256": "20b7454a18c80736bd65f1eca6ad261a594efb6496940bc37b3313dd22754a46",
+        "status": "review_for_reissue",
+        "review_reasons": [],
+        "reference_review_reasons": [],
+        "source_prefix_matches": false,
+        "signed_layers_match": true,
+        "attachments": {
+          "match": true,
+          "layers_match": true,
+          "pdf_signature_status": "absent",
+          "interactive_content": false,
+          "diagnostics": []
+        },
+        "valid": false,
+        "strict_valid": false,
+        "render_match": true,
+        "pages": 1,
+        "reapproved": true
+      },
+      "incremental": {
+        "reference_sha256": "972086fa9a38b579bfb0d4d89431444430857334b95a7f50e53db6d30c1d33ed",
+        "file_sha256": "c2440dbc9c3b9a73a29ba5ee7e71052072b6835056215c27876d4f65715ace4e",
+        "status": "review_for_reissue",
+        "review_reasons": [],
+        "reference_review_reasons": [],
+        "source_prefix_matches": false,
+        "signed_layers_match": true,
+        "attachments": {
+          "match": true,
+          "layers_match": true,
+          "pdf_signature_status": "absent",
+          "interactive_content": false,
+          "diagnostics": []
+        },
+        "valid": false,
+        "strict_valid": false,
+        "render_match": true,
+        "pages": 1,
+        "reapproved": true
+      },
+      "signed": {
+        "reference_sha256": "ca5f0dd2321f6f0b6bef81dbb51720f267c2b9de5f4e5ac92d1bd9ff055ec2f7",
+        "file_sha256": "41523f6cd0465b2139d0c3fcec2333bc20a3acf1505926af3349ca55a1e04d60",
+        "status": "hold",
+        "review_reasons": [
+          "pdf_signature_requires_separate_review",
+          "interactive_content_requires_separate_review"
+        ],
+        "reference_review_reasons": [],
+        "source_prefix_matches": false,
+        "signed_layers_match": true,
+        "attachments": {
+          "match": true,
+          "layers_match": true,
+          "pdf_signature_status": "changed",
+          "interactive_content": true,
+          "diagnostics": []
+        },
+        "valid": false,
+        "strict_valid": false,
+        "render_match": true,
+        "pages": 1,
+        "reapproved": false
+      }
+    },
+    "pdfkit": {
+      "columns": {
+        "reference_sha256": "c8a9c6c41b83f5149b8c224b886c39e1bb417c58d7c2b39936f69fb1c342ca87",
+        "file_sha256": "283f31f06268b4b029fb5cf98f0088f0436dd74acaee0ec8c5c1f2b7651f6937",
+        "status": "review_for_reissue",
+        "review_reasons": [],
+        "reference_review_reasons": [],
+        "source_prefix_matches": false,
+        "signed_layers_match": true,
+        "attachments": {
+          "match": true,
+          "layers_match": true,
+          "pdf_signature_status": "absent",
+          "interactive_content": false,
+          "diagnostics": []
+        },
+        "valid": false,
+        "strict_valid": false,
+        "render_match": true,
+        "pages": 2,
+        "reapproved": true
+      },
+      "table": {
+        "reference_sha256": "238afde5d4a0b6b840c3cea30350d1ea7a6060f8e3b46aef7d20fdf92fb891d1",
+        "file_sha256": "47033bca5d4f356dee8985613c27e1026144130aea920421a03ca4e34e954c58",
+        "status": "review_for_reissue",
+        "review_reasons": [],
+        "reference_review_reasons": [],
+        "source_prefix_matches": false,
+        "signed_layers_match": true,
+        "attachments": {
+          "match": true,
+          "layers_match": true,
+          "pdf_signature_status": "absent",
+          "interactive_content": false,
+          "diagnostics": []
+        },
+        "valid": false,
+        "strict_valid": false,
+        "render_match": true,
+        "pages": 1,
+        "reapproved": true
+      },
+      "scan": {
+        "reference_sha256": "ff6341ea17190f88ee1764e81639415bda1764e227318637a72ca59c4e1d1219",
+        "file_sha256": "7323199c6b54a0012a9634c6a8d8f414f6c92ebf7d4c256c1185efc77b607a67",
+        "status": "hold",
+        "review_reasons": [
+          "reference_requires_strict_review",
+          "missing_reference_checkpoint"
+        ],
+        "reference_review_reasons": [
+          "no_extracted_text",
+          "pages_without_text",
+          "text_comparison_inconclusive_or_failed"
+        ],
+        "source_prefix_matches": false,
+        "signed_layers_match": true,
+        "attachments": {
+          "match": true,
+          "layers_match": true,
+          "pdf_signature_status": "absent",
+          "interactive_content": false,
+          "diagnostics": []
+        },
+        "valid": false,
+        "strict_valid": false,
+        "render_match": true,
+        "pages": 2,
+        "reapproved": false
+      },
+      "mixed": {
+        "reference_sha256": "d3de0490b466cac8c865956eecbdb61b33e4cd1370c295069e79b764dc06f529",
+        "file_sha256": "d28f9d472519cc5a1074ddcde738fade3ca4814b0ef49ad80dc2ddda9c007d2a",
+        "status": "hold",
+        "review_reasons": [
+          "reference_requires_strict_review",
+          "missing_reference_checkpoint"
+        ],
+        "reference_review_reasons": [
+          "image_content_requires_review"
+        ],
+        "source_prefix_matches": false,
+        "signed_layers_match": true,
+        "attachments": {
+          "match": true,
+          "layers_match": true,
+          "pdf_signature_status": "absent",
+          "interactive_content": false,
+          "diagnostics": []
+        },
+        "valid": false,
+        "strict_valid": false,
+        "render_match": true,
+        "pages": 1,
+        "reapproved": false
+      },
+      "non_latin": {
+        "reference_sha256": "c6670a77a72bd0d21e9c8ee24cd15259f1d16891af0d8f1b03a78610aad2dab0",
+        "file_sha256": "45fb03c076dae98b2e9d4358dfc9f0f824486ac4b94bda54dbf8c62b5f0124d2",
+        "status": "review_for_reissue",
+        "review_reasons": [],
+        "reference_review_reasons": [],
+        "source_prefix_matches": false,
+        "signed_layers_match": true,
+        "attachments": {
+          "match": true,
+          "layers_match": true,
+          "pdf_signature_status": "absent",
+          "interactive_content": false,
+          "diagnostics": []
+        },
+        "valid": false,
+        "strict_valid": false,
+        "render_match": true,
+        "pages": 1,
+        "reapproved": true
+      },
+      "attachment": {
+        "reference_sha256": "3f18917018f4a75c8c14679f6d3e251fc605d2267c34385939052a812aa32a1c",
+        "file_sha256": "f85fe212482445157403624ff3f3d656016fc4b9266e09a173c9d101fbaf5b2c",
+        "status": "review_for_reissue",
+        "review_reasons": [],
+        "reference_review_reasons": [],
+        "source_prefix_matches": false,
+        "signed_layers_match": true,
+        "attachments": {
+          "match": true,
+          "layers_match": true,
+          "pdf_signature_status": "absent",
+          "interactive_content": false,
+          "diagnostics": []
+        },
+        "valid": false,
+        "strict_valid": false,
+        "render_match": true,
+        "pages": 1,
+        "reapproved": true
+      },
+      "incremental": {
+        "reference_sha256": "972086fa9a38b579bfb0d4d89431444430857334b95a7f50e53db6d30c1d33ed",
+        "file_sha256": "22dfb70fd5b887e877d4cf92f06d05c9e945ee61689e4e96e4e881d8b6308369",
+        "status": "review_for_reissue",
+        "review_reasons": [],
+        "reference_review_reasons": [],
+        "source_prefix_matches": false,
+        "signed_layers_match": true,
+        "attachments": {
+          "match": true,
+          "layers_match": true,
+          "pdf_signature_status": "absent",
+          "interactive_content": false,
+          "diagnostics": []
+        },
+        "valid": false,
+        "strict_valid": false,
+        "render_match": true,
+        "pages": 1,
+        "reapproved": true
+      },
+      "signed": {
+        "reference_sha256": "ca5f0dd2321f6f0b6bef81dbb51720f267c2b9de5f4e5ac92d1bd9ff055ec2f7",
+        "file_sha256": "9f1af2a1b82aac4bf00db95d97db7f5da98ec60f01b4b84ac3a395338ed44198",
+        "status": "hold",
+        "review_reasons": [
+          "pdf_signature_requires_separate_review",
+          "interactive_content_requires_separate_review"
+        ],
+        "reference_review_reasons": [],
+        "source_prefix_matches": false,
+        "signed_layers_match": true,
+        "attachments": {
+          "match": true,
+          "layers_match": true,
+          "pdf_signature_status": "changed",
+          "interactive_content": true,
+          "diagnostics": []
+        },
+        "valid": false,
+        "strict_valid": false,
+        "render_match": true,
+        "pages": 1,
+        "reapproved": false
+      }
+    }
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "browser": "Google Chrome headless",
+  "version": "159.0.8154.113",
+  "macos": "27.2.1",
+  "operation": "With your changes",
+  "destination": "mock in-memory file picker",
+  "native_picker_qualified": false,
+  "synthetic_only": true,
+  "original_sha256": "eadd9b9cd6493af7baa355ca7dff65159408d4434dd74266ed84c66e97195314",
+  "wrapper_sha256": "ca8146a2a8c763df8b7c6d9ba01ed6998e2027973ececf6fa733319345d3281e",
+  "saved_sha256": "0b7bd749b9300b260cb8588d92105f6c65bdafd30e16d9a4e32532ffd3842a1e",
+  "layer_count": 9,
+  "source_wrapper_viewport_equal": true,
+  "edited_viewport_delta_within_field": true,
+  "before": "",
+  "after": "AIDF-48129",
+  "verification": {
+    "same_file_as_wrapper": false,
+    "source_prefix": false,
+    "source_attachments_present": true,
+    "name_tree_exact": true,
+    "associated_files_exact": true,
+    "original_signature_bytes_match": null,
+    "pdfium_page_hashes_match": true,
+    "aidf_valid": false,
+    "source_status": "mismatch",
+    "preserved": false
+  },
+  "comparison": {
+    "scope": "resave_comparison",
+    "status": "hold",
+    "valid": false,
+    "strict_valid": false,
+    "exact_bytes": false,
+    "checkpoint_matches_copy": false,
+    "reference_sha256": "ca8146a2a8c763df8b7c6d9ba01ed6998e2027973ececf6fa733319345d3281e",
+    "file_sha256": "0b7bd749b9300b260cb8588d92105f6c65bdafd30e16d9a4e32532ffd3842a1e",
+    "reference_publisher": "sha256:79f6b0a288520401466bd838df2afcabfe801eb0ad0cf3adc5b9c345b2e3cd13",
+    "reference_checkpoint": false,
+    "reference_review_reasons": [],
+    "signed_layers_match": true,
+    "source_prefix_matches": false,
+    "attachments": {
+      "match": true,
+      "layers_match": true,
+      "pdf_signature_status": "absent",
+      "interactive_content": true,
+      "diagnostics": []
+    },
+    "rendering": {
+      "renderer": "PDFium 161.0.8216.0@sourcebuild-toolchained (pypdfium2 5.16.1)",
+      "dpi": 144,
+      "reference_pages": 1,
+      "candidate_pages": 1,
+      "pages": [
+        {
+          "page": 1,
+          "reference": {
+            "width": 1224,
+            "height": 1584,
+            "width_pt": 612.0,
+            "height_pt": 792.0,
+            "rotation": 0,
+            "page_box": [
+              0.0,
+              0.0,
+              612.0,
+              792.0
+            ],
+            "media_box": [
+              0.0,
+              0.0,
+              612.0,
+              792.0
+            ],
+            "crop_box": [
+              0.0,
+              0.0,
+              612.0,
+              792.0
+            ],
+            "characters": 40,
+            "text_sha256": "a5a4a9fe5e2dd64bfb04ff6ae7e0c6451934ea548294b799d3b5dc1b7f7dcbdc",
+            "pixel_sha256": "81f7804e8ec0129f8391172fa09755e86eaa7066d9c2e0ff2e6e7b02d6c5e822"
+          },
+          "candidate": {
+            "width": 1224,
+            "height": 1584,
+            "width_pt": 612.0,
+            "height_pt": 792.0,
+            "rotation": 0,
+            "page_box": [
+              0.0,
+              0.0,
+              612.0,
+              792.0
+            ],
+            "media_box": [
+              0.0,
+              0.0,
+              612.0,
+              792.0
+            ],
+            "crop_box": [
+              0.0,
+              0.0,
+              612.0,
+              792.0
+            ],
+            "characters": 40,
+            "text_sha256": "a5a4a9fe5e2dd64bfb04ff6ae7e0c6451934ea548294b799d3b5dc1b7f7dcbdc",
+            "pixel_sha256": "19fb4e56990a2f37a8a7c92d0761788b19fc2f64931f7e637d55ec4aa8840900"
+          },
+          "geometry_match": true,
+          "pixel_match": false,
+          "text_match": true,
+          "match": false
+        }
+      ],
+      "different_pages": [
+        1
+      ],
+      "match": false,
+      "pixel_match": false,
+      "geometry_match": true,
+      "text_match": true
+    },
+    "eligible_for_reissue": false,
+    "review_reasons": [
+      "pixel_mismatch",
+      "interactive_content_requires_separate_review",
+      "missing_reference_checkpoint"
+    ]
+  }
+}

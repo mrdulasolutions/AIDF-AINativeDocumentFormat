@@ -47,6 +47,7 @@ jobs:
           python -m benchmarks.layout --ocr > evidence/layout.json
           python -m benchmarks.retrieval --check --mcp-latency --semantic-model "$AIDF_TEST_SEMANTIC_MODEL" > evidence/retrieval.json
           python -m benchmarks.fidelity --ocr --output evidence/fidelity-v1.json
+          python -m benchmarks.resave --output evidence/resave.json
           python -m unittest discover -s tests -p check_fidelity.py -v
           python -m unittest discover -s tests -v
           PYTHONPATH=. python tests/check_custody.py --moto > evidence/custody.json
@@ -87,3 +88,12 @@ jobs:
         run: python -m unittest discover -s tests -p check_layout_pdfkit.py -v
       - name: Test the network-denied macOS host and stdio child
         run: python tests/check_mcp_egress.py
+      - name: Test PDFKit reissue and checkpoint replacement on synthetic documents
+        run: |
+          python -m pip install '.[layout]' 'Pillow>=10,<13' 'matplotlib>=3.9,<4' 'reportlab>=4,<5' 'pyHanko>=0.27,<1'
+          python -m benchmarks.resave --pdfkit --output pdfkit-resave.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pdfkit-resave
+          path: pdfkit-resave.json
+          if-no-files-found: error
