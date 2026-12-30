@@ -233,13 +233,9 @@ def build_xmp_metadata(
     <rdf:Description rdf:about=""
       xmlns:dc="http://purl.org/dc/elements/1.1/"
       xmlns:pdf="http://ns.adobe.com/pdf/1.3/"
-      xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/"
       xmlns:aidf="http://aidf.dev/ns/0.2/">
       <dc:title><rdf:Alt><rdf:li xml:lang="x-default">{esc(title)}</rdf:li></rdf:Alt></dc:title>
       <pdf:Producer>AIDF Reference Engine v{esc(aidf_version)}</pdf:Producer>
-      <pdfaid:part>4</pdfaid:part>
-      <pdfaid:conformance>F</pdfaid:conformance>
-      <pdfaid:rev>2020</pdfaid:rev>
       <aidf:version>{esc(aidf_version)}</aidf:version>
       <aidf:docId>{esc(doc_id)}</aidf:docId>
       <aidf:merkleRoot>{esc(merkle_root)}</aidf:merkleRoot>
@@ -739,6 +735,8 @@ def read_embedded_files(pdf_bytes: bytes) -> Dict[str, bytes]:
         if not name_m or not ef_ref_m:
             continue
         name = _unescape_pdf_string(name_m.group(1) or name_m.group(2))
+        if name.startswith("aidf/") and name in result:
+            raise ValueError(f"Ambiguous AIDF attachment: {name}")
         stream_obj = _read_obj_bytes(pdf_bytes, offsets, int(ef_ref_m.group(1)), compressed_refs=compressed_refs)
         _, data = _extract_stream(stream_obj)
         result[name] = data
@@ -845,7 +843,7 @@ def append_embedded_file_update(
     info_part = f" /Info {trailer['Info']}" if "Info" in trailer else ""
     out.extend(
         (
-            f"xref\n{target_stream_num} 1\n"
+            f"xref\n0 1\n0000000000 65535 f \n{target_stream_num} 1\n"
             f"{new_obj_offset:010d} 00000 n \n"
             f"trailer\n<< /Size {prev_size} /Root {trailer['Root']}{info_part} /Prev {prev_xref} >>\n"
             f"startxref\n{new_xref_pos}\n%%EOF\n"
@@ -873,7 +871,7 @@ def attach_files_non_destructively(
     xmp_metadata: Optional[bytes] = None,
     compress: bool = True,
 ) -> bytes:
-    """Attach AIDF /AF embedded files & XMP onto ANY existing PDF without altering its pages!
+    """Attach AIDF /AF embedded files & XMP to a supported PDF without altering its pages.
 
     Uses a standard PDF Incremental Update: the user's original Canva/Figma/Docs/LaTeX
     bytes remain an exact, untouched prefix of the resulting Smart PDF.
@@ -961,7 +959,7 @@ def attach_files_non_destructively(
 
     # Write incremental xref subsections (Catalog + newly allocated objects)
     xref_pos = len(out)
-    out.extend(b"xref\n")
+    out.extend(b"xref\n0 1\n0000000000 65535 f \n")
     out.extend(f"{root_num} 1\n{new_offsets[root_num]:010d} 00000 n \n".encode("ascii"))
     added_count = next_obj - prev_size
     out.extend(f"{prev_size} {added_count}\n".encode("ascii"))

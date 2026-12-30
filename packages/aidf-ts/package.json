@@ -1,15 +1,25 @@
 {
   "name": "@aidf/core",
   "version": "0.4.0",
-  "description": "Zero-dependency TypeScript SDK for AIDF v0.4 (Hybrid PDF/A-4f, PQ SLH-DSA-SHA2-128f + ECDSA P-256, Metadata-bound Signatures, Blockchain Edit Ledger, Claims, Offline Search)",
+  "description": "AIDF beta TypeScript SDK for parsing PDF associated files, checking signed data layers and searching offline.",
   "type": "module",
-  "main": "./src/index.ts",
-  "types": "./src/index.ts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build && node scripts/pack-license.mjs",
     "test": "node test/verify.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24",
+    "typescript": "5.9.3"
   },
   "author": "Carolina SI/AI, a DBA of MR Dula Enterprise, LLC",
   "license": "Apache-2.0"

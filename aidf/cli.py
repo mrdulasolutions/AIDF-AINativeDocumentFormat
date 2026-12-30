@@ -9,6 +9,7 @@ import http.server
 import json
 import re
 import sys
+import tempfile
 from pathlib import Path
 from typing import List, Optional
 
@@ -28,12 +29,14 @@ from .container import (
     verify_container,
 )
 from .converter import convert_bytes_to_aidf, convert_file_to_aidf
+from .crypto import write_private_json
 from .demo_doc import build_demo_document
 from .locking import get_lock_info, lock_container, unlock_container
 from .mcp_server import run_stdio_server
 from .report import build_ai_report
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
+PACKAGE_DIR = Path(__file__).resolve().parent
+ROOT_DIR = PACKAGE_DIR if (PACKAGE_DIR / "viewer" / "index.html").exists() else PACKAGE_DIR.parent
 EXAMPLES_DIR = ROOT_DIR / "examples"
 VIEWER_DIR = ROOT_DIR / "viewer"
 DEFAULT_DOCS_DIR = Path.home() / "Documents" / "AIDF"
@@ -43,36 +46,53 @@ DOCS_DIR: Path = ROOT_DIR / "library"
 def _init_docs_dir(custom: Optional[str] = None) -> Path:
     """Resolve and create the user's saved library folder (outside examples/)."""
     global DOCS_DIR
-    candidates = [Path(custom).expanduser().resolve()] if custom else [DEFAULT_DOCS_DIR, ROOT_DIR / "library"]
+    candidates = [Path(custom).expanduser().resolve()] if custom else [DEFAULT_DOCS_DIR, Path.home() / ".aidf" / "library"]
     for cand in candidates:
         try:
             cand.mkdir(parents=True, exist_ok=True)
-            probe = cand / ".aidf_write_probe"
-            probe.write_text("ok", encoding="utf-8")
-            probe.unlink()
+            with tempfile.TemporaryFile(dir=cand):
+                pass
             DOCS_DIR = cand
             return cand
         except OSError:
+            if custom:
+                raise
             continue
-    DOCS_DIR = ROOT_DIR / "library"
-    DOCS_DIR.mkdir(parents=True, exist_ok=True)
-    return DOCS_DIR
+    raise OSError("No writable document library. Set --docs-dir to a writable directory.")
 
 
 def _resolve_existing_doc(fname: str) -> Optional[Path]:
     """Look up a PDF by basename in DOCS_DIR first, then EXAMPLES_DIR."""
     clean = Path(fname).name
-    in_docs = (DOCS_DIR / clean).resolve()
-    if in_docs.parent == DOCS_DIR.resolve() and in_docs.exists():
-        return in_docs
-    in_ex = (EXAMPLES_DIR / clean).resolve()
-    if in_ex.parent == EXAMPLES_DIR.resolve() and in_ex.exists():
-        return in_ex
+    if not clean.lower().endswith(".pdf"):
+        return None
+    for root in (DOCS_DIR, EXAMPLES_DIR):
+        candidate = root / clean
+        if not candidate.is_symlink() and candidate.is_file():
+            return candidate
     return None
 
 
+def _save_library_copy(doc, name: str) -> Path:
+    """Publish a complete PDF in the user library, leaving packaged examples intact."""
+    if name != Path(name).name or not name.lower().endswith(".pdf"):
+        raise ValueError("Expected a PDF basename.")
+    path = DOCS_DIR / name
+    if path.is_symlink() or DOCS_DIR.resolve() == EXAMPLES_DIR.resolve():
+        raise PermissionError("Refusing to overwrite a link or bundled example.")
+    stream = tempfile.NamedTemporaryFile(dir=DOCS_DIR, delete=False)
+    temp = Path(stream.name)
+    try:
+        with stream:
+            stream.write(doc.pdf_bytes)
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
+    return path
+
+
 def _cmd_demo(args: argparse.Namespace) -> int:
-    out_path = Path(args.output) if args.output else (EXAMPLES_DIR / "atlas_report_2026.aidf.pdf")
+    out_path = Path(args.output) if args.output else (Path.cwd() / "atlas_report_2026.aidf.pdf")
     container, keypair = build_demo_document()
     container.save(out_path)
     pub_path = out_path.with_suffix(".public.bundle.json")
@@ -125,16 +145,26 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
 
 
 def _cmd_verify(args: argparse.Namespace) -> int:
-    c = load_container(args.file)
-    report = verify_container(c, trusted_keys=args.trusted_keys)
+    try:
+        c = load_container(args.file)
+        report = verify_container(c, trusted_keys=args.trusted_keys)
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+        if args.json:
+            print(json.dumps({"valid": False, "strict_valid": False, "error": str(exc)}))
+        else:
+            print(f"Verification unavailable — {exc}", file=sys.stderr)
+        return 2
+    passed = report["strict_valid"] if args.strict else report["valid"]
     if args.json:
         print(json.dumps(report, indent=2))
-        return 0 if report["valid"] else 1
+        return 0 if passed else 1
 
-    print(f"Overall Valid:       {'PASS' if report['valid'] else 'FAIL'}")
-    print(f"  Intact (tamper):   {'PASS' if report['intact'] else 'FAIL'}")
+    print(f"Verification ({report['scope']}): {'PASS' if report['valid'] else 'FAIL'}")
+    print(f"  Source PDF prefix: {report['source_pdf_status']}")
+    if report["extraction"]:
+        print(f"  Text extraction:   {report['extraction']['status']}")
     print(f"  Signer Trust:      {report['signer_status'].upper()}" + (f" ({report['trusted_signer_label']})" if report.get("trusted_signer_label") else " (self-signed — pass --trusted-keys to verify identity)" if report["trusted_signer"] is None else ""))
-    print(f"  Metadata Signed:   {'PASS (signer/trust_tier/signed_at)' if report['metadata_signed'] else 'LEGACY (metadata unsigned)'}")
+    print(f"  Metadata Signed:   {'PASS (signer/trust_tier/signed_at)' if report['metadata_signed'] else 'UNVERIFIED'}")
     print(f"  Manifest Hashes:   {'PASS' if report['manifest_hashes_ok'] else 'FAIL'}")
     if report.get("locked"):
         print(f"  Locked Envelope:   {'PASS' if report.get('lock_seal_ok') else 'FAIL'} (plaintext encrypted — unlock to verify inner Merkle root)")
@@ -142,17 +172,21 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         print(f"  Merkle Root:       {'PASS' if report['merkle_ok'] else 'FAIL'} ({report['merkle_root_actual'][:16]}...)")
     print(f"  ECDSA P-256 Sig:   {'PASS' if report['ecdsa_ok'] else 'FAIL'}")
     print(f"  PQ SLH-DSA-128f:   {'PASS' if report['pq_ok'] else 'FAIL'} (NIST FIPS 205)")
-    print(f"  Blockchain Ledger: {'PASS' if report['ledger_ok'] else 'FAIL'} ({report['ledger']['height']} block(s), all PQ-signed)")
+    print(f"  Edit ledger:       {'PASS' if report['ledger_ok'] and report['ledger_matches_merkle'] else 'FAIL'} ({report['ledger']['height']} blocks)")
     print(f"  State Hash Chain:  {'PASS' if report['state_chain_ok'] else 'FAIL'} ({report['pdf_revisions']} PDF revision(s))")
-    print(f"  PDF/A-4f Ready:    {'PASS' if report['pdfa4f']['ready'] else 'FAIL'} ({report['pdfa4f']['passed']} pass, {report['pdfa4f']['warnings']} advisory)")
+    print("  PDF/A-4f:          Not validated (use standards --verapdf)")
     clm = report["claims"]
     print(f"  Computable Claims: {clm['passed']}/{clm['total']} PASS, {clm['failed']} FAIL, {clm['skipped']} SKIPPED")
-    scan = report["security_scan"]
-    print(f"  Security Scan:     {scan.get('disposition', 'unknown').upper()} (risk {scan.get('risk_score', 0)}/100)")
+    scan = report["local_scan"]
+    print(f"  Local pattern scan: {scan['disposition'].upper() if scan else 'SKIPPED (LOCKED)'}")
     vs = report.get("visual_semantic_check")
     if vs:
-        print(f"  Visual-vs-AST:     {vs['status'].upper()} (overlap={vs['token_overlap']})")
-    return 0 if report["valid"] else 1
+        print(f"  Text heuristic:    {vs['status'].upper()} (overlap={vs['token_overlap']})")
+    if report["review_reasons"]:
+        print("  Review needed:     " + ", ".join(report["review_reasons"]))
+    if args.strict:
+        print(f"Strict verification: {'PASS' if passed else 'FAIL'}")
+    return 0 if passed else 1
 
 
 def _cmd_claims(args: argparse.Namespace) -> int:
@@ -166,9 +200,20 @@ def _cmd_claims(args: argparse.Namespace) -> int:
 
 def _cmd_query(args: argparse.Namespace) -> int:
     c = load_container(args.file)
-    hits = query_container(c, args.query, top_k=args.top_k)
+    if args.semantic_model:
+        from .semantic_search import semantic_search
+        hits = semantic_search(c.index, args.query, model_dir=Path(args.semantic_model), top_k=args.top_k)
+    else:
+        hits = query_container(c, args.query, top_k=args.top_k)
+    nodes = {node["id"]: node for node in c.semantic.get("nodes", [])}
     for i, h in enumerate(hits, 1):
-        print(f"{i}. score={h['score']:.4f} (bm25={h['bm25']:.2f}, vec={h['vector_sim']:.2f}) | p.{h['page'] + 1} | node={','.join(h['node_ids'])} | zone={h['trust_zone']}")
+        if args.semantic_model:
+            metric = f"cosine={h['semantic_score']:.4f}, model={h['model_sha256'][:12]}"
+        else:
+            metric = f"score={h['score']:.4f} (bm25={h['bm25']:.2f}, vec={h['vec_sim']:.2f})"
+        page = nodes.get(h["node_ids"][0], {}).get("source_page") if h["node_ids"] else None
+        location = f"source p.{page}" if page else f"data p.{h['page'] + 1}"
+        print(f"{i}. {metric} | {location} | node={','.join(h['node_ids'])} | zone={h['trust_zone']}")
         print(f"   {h['text'][:200]}")
     return 0
 
@@ -216,12 +261,35 @@ def _cmd_checkout(args: argparse.Namespace) -> int:
 
 
 def _cmd_standards(args: argparse.Namespace) -> int:
+    if args.verapdf or args.credentials:
+        import subprocess
+        from .standards import verapdf_report, inspect_content_credentials
+        try:
+            if args.verapdf:
+                result = verapdf_report(Path(args.file))
+                passed = result["compliant"]
+                message = f"veraPDF PDF/A-4f: {'PASS' if passed else 'FAIL'} ({result['failed_rules']} failed rules)"
+            else:
+                result = inspect_content_credentials(Path(args.file))
+                passed = result["trusted"]
+                message = f"Embedded C2PA credential: {result['state']}"
+        except (OSError, subprocess.SubprocessError, ValueError, RuntimeError) as exc:
+            if args.json:
+                print(json.dumps({"error": str(exc), "status": "unavailable"}))
+            else:
+                print(f"Validation unavailable — {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, indent=2) if args.json else message)
+        return 0 if passed else 1
     c = load_container(args.file)
     rep = verify_container(c)["pdfa4f"]
-    print(f"Profile: {rep['profile']} | Ready: {'YES' if rep['ready'] else 'NO'}")
+    if args.json:
+        print(json.dumps(rep, indent=2))
+        return 0 if rep["markers_ok"] else 1
+    print(f"{rep['profile']} | PDF/A-4f not validated. Use --verapdf to check conformance.")
     for chk in rep["checks"]:
         print(f"  [{chk['status']:<4}] {chk['id']:<22} {chk['detail']}")
-    return 0 if rep["ready"] else 1
+    return 0 if rep["markers_ok"] else 1
 
 
 def _cmd_c2pa(args: argparse.Namespace) -> int:
@@ -265,18 +333,23 @@ def _cmd_create(args: argparse.Namespace) -> int:
             title_override=args.title,
             author_name=args.author,
         )
-    out = Path(args.output) if args.output else (EXAMPLES_DIR / _safe_aidf_filename(doc.manifest["title"]))
+    out = Path(args.output) if args.output else (Path.cwd() / _safe_aidf_filename(doc.manifest["title"]))
     doc.save(out)
     print(f"Created AIDF Smart Document: {out} ({len(doc.pdf_bytes):,} bytes, {len(doc.manifest['pages'])} page(s), {len(doc.semantic['nodes'])} nodes, PQ-hybrid signed)")
     return 0
 
 
 def _cmd_convert(args: argparse.Namespace) -> int:
-    c = convert_file_to_aidf(args.input, title_override=args.title, author_name=args.author, preserve_layout=not args.rerender)
+    c = convert_file_to_aidf(
+        args.input, title_override=args.title, author_name=args.author, preserve_layout=not args.rerender,
+        pdf_backend=args.pdf_backend, ocr=args.ocr, ocr_language=args.ocr_language,
+    )
     out = Path(args.output) if args.output else Path(args.input).with_suffix(".aidf.pdf")
     c.save(out)
     mode = "preserved original layout" if c.manifest.get("preserved_original_layout") else "re-rendered clean AIDF"
     print(f"Converted {args.input} -> {out} ({len(c.pdf_bytes):,} bytes, {mode}, {len(c.semantic['nodes'])} nodes, scan={c.policy['security_scan']['disposition']})")
+    if "extraction" in c.semantic:
+        print("Extraction", json.dumps(c.semantic["extraction"], ensure_ascii=False))
     return 0
 
 
@@ -317,8 +390,13 @@ def _prompt_passphrase_if_tty(prompt: str, confirm: bool = False) -> Optional[st
 
 def _cmd_lock(args: argparse.Namespace) -> int:
     c = load_container(args.file)
+    provider_options = {}
+    if args.key_provider_config:
+        from .key_providers import load_key_provider_config
+        wrapper, context = load_key_provider_config(Path(args.key_provider_config))
+        provider_options = {"key_wrapper": wrapper, "key_context": context}
     pw = args.passphrase
-    if not pw and not args.no_passphrase and sys.stdin.isatty():
+    if not pw and not args.no_passphrase and not provider_options and sys.stdin.isatty():
         prompt = (
             "Passphrase to also lock document (hidden; Enter for PQ key only): "
             if args.pq_key
@@ -332,6 +410,7 @@ def _cmd_lock(args: argparse.Namespace) -> int:
         passphrase=pw,
         hint=args.hint or "",
         create_mlkem_key=args.pq_key,
+        **provider_options,
     )
     out = Path(args.output)
     locked.save(out)
@@ -339,20 +418,27 @@ def _cmd_lock(args: argparse.Namespace) -> int:
     print(f"Locked ({info['mode']}) -> {out} ({info['scheme']})")
     if pq_key:
         kp_path = out.with_suffix(".pqkey.json")
-        kp_path.write_text(json.dumps(pq_key, indent=2) + "\n", encoding="utf-8")
+        write_private_json(kp_path, pq_key)
         print(f"Saved NIST FIPS 203 ML-KEM-768 recovery key -> {kp_path}  (keep private!)")
     return 0
 
 
 def _cmd_unlock(args: argparse.Namespace) -> int:
     c = load_container(args.file)
+    provider_options = {}
+    if args.key_provider_config or args.trusted_lock_keys:
+        if not (args.key_provider_config and args.trusted_lock_keys) or args.passphrase or args.pq_key_file:
+            raise ValueError("Provider unlock requires --key-provider-config and --trusted-lock-keys alone.")
+        from .key_providers import load_key_provider_config
+        wrapper, context = load_key_provider_config(Path(args.key_provider_config))
+        provider_options = {"key_wrapper": wrapper, "key_context": context, "trusted_lock_keys": args.trusted_lock_keys}
     priv_b64 = None
     if args.pq_key_file:
         priv_b64 = json.loads(Path(args.pq_key_file).read_text(encoding="utf-8"))["private_pkcs8_b64"]
     pw = args.passphrase
-    if not pw and not priv_b64 and sys.stdin.isatty():
+    if not pw and not priv_b64 and not provider_options and sys.stdin.isatty():
         pw = _prompt_passphrase_if_tty("Passphrase to unlock document (hidden): ")
-    unlocked = unlock_container(c, passphrase=pw, mlkem_private_pkcs8_b64=priv_b64)
+    unlocked = unlock_container(c, passphrase=pw, mlkem_private_pkcs8_b64=priv_b64, **provider_options)
     out = Path(args.output)
     unlocked.save(out)
     print(f"Unlocked -> {out} (title: {unlocked.manifest['title']})")
@@ -376,8 +462,14 @@ def _cmd_state_add(args: argparse.Namespace) -> int:
 
 
 def _cmd_mcp(args: argparse.Namespace) -> int:
-    docs_dir = _init_docs_dir(args.docs_dir)
-    return run_stdio_server(docs_dir)
+    if args.read_only:
+        docs_dir = Path(args.docs_dir or DEFAULT_DOCS_DIR).expanduser().resolve()
+        if not docs_dir.is_dir():
+            raise NotADirectoryError(docs_dir)
+    else:
+        docs_dir = _init_docs_dir(args.docs_dir)
+    return run_stdio_server(docs_dir, read_only=args.read_only, trusted_keys=args.trusted_keys,
+                            approved_files=args.approved_files, semantic_model=args.semantic_model)
 
 
 MAX_REQUEST_BYTES = 100 * 1024 * 1024  # 100 MB safety cap
@@ -418,7 +510,7 @@ class _AIDFHandler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:
-        if not _is_localhost_host(self.headers.get("Host")):
+        if not _is_localhost_host(self.headers.get("Host")) or not _is_localhost_origin(self.headers.get("Origin")):
             self._send_json(403, {"error": "Invalid Host header (localhost only)."})
             return
         if self.path == "/api/health":
@@ -484,7 +576,7 @@ class _AIDFHandler(http.server.SimpleHTTPRequestHandler):
             cfg = {
                 "mcpServers": {
                     "aidf": {
-                        "command": "python3",
+                        "command": sys.executable,
                         "args": ["-m", "aidf.cli", "mcp", "--docs-dir", str(DOCS_DIR)],
                         "cwd": str(ROOT_DIR),
                     }
@@ -501,11 +593,12 @@ class _AIDFHandler(http.server.SimpleHTTPRequestHandler):
             })
             return
         if self.path.startswith("/examples/"):
-            fname = Path(self.path[len("/examples/"):].split("?")[0]).name
+            from urllib.parse import unquote
+            fname = Path(unquote(self.path[len("/examples/"):].split("?")[0])).name
             target = _resolve_existing_doc(fname)
             if target and target.is_file():
                 data = target.read_bytes()
-                ctype = "application/pdf" if fname.endswith(".pdf") else "application/json"
+                ctype = "application/pdf"
                 self.send_response(200)
                 self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(data)))
@@ -556,7 +649,7 @@ class _AIDFHandler(http.server.SimpleHTTPRequestHandler):
                     actor_model=payload.get("actor_model") or None,
                     reason=payload.get("reason", "Edited in AIDF Inspector"),
                 )
-                updated.save(target)
+                target = _save_library_copy(updated, fname)
                 blk = updated.ledger["blocks"][-1]
                 return self._send_json(200, {
                     "ok": True,
@@ -585,7 +678,7 @@ class _AIDFHandler(http.server.SimpleHTTPRequestHandler):
                     actor_model=payload.get("actor_model") or None,
                     reason=payload.get("reason", "Added section"),
                 )
-                updated.save(target)
+                target = _save_library_copy(updated, fname)
                 blk = updated.ledger["blocks"][-1]
                 return self._send_json(200, {
                     "ok": True,
@@ -610,7 +703,7 @@ class _AIDFHandler(http.server.SimpleHTTPRequestHandler):
                     actor_model=payload.get("actor_model") or None,
                     reason=payload.get("reason", "Removed section"),
                 )
-                updated.save(target)
+                target = _save_library_copy(updated, fname)
                 blk = updated.ledger["blocks"][-1]
                 return self._send_json(200, {
                     "ok": True,
@@ -627,7 +720,6 @@ class _AIDFHandler(http.server.SimpleHTTPRequestHandler):
                 # Avoid overwriting built-in demo file accidentally
                 if out_name == "atlas_report_2026.aidf.pdf":
                     out_name = "converted_atlas_report.aidf.pdf"
-                out_path = (DOCS_DIR / out_name).resolve()
                 converted = convert_bytes_to_aidf(
                     data=raw_bytes,
                     filename=orig_name,
@@ -635,7 +727,7 @@ class _AIDFHandler(http.server.SimpleHTTPRequestHandler):
                     author_name=payload.get("author") or None,
                     preserve_layout=bool(payload.get("preserve_layout", True)),
                 )
-                converted.save(out_path)
+                out_path = _save_library_copy(converted, out_name)
                 return self._send_json(200, {
                     "ok": True,
                     "source": orig_name,
@@ -673,8 +765,7 @@ class _AIDFHandler(http.server.SimpleHTTPRequestHandler):
                         author_name=author,
                     )
                 out_name = _safe_aidf_filename(title)
-                out_path = (DOCS_DIR / out_name).resolve()
-                doc.save(out_path)
+                out_path = _save_library_copy(doc, out_name)
                 return self._send_json(200, {
                     "ok": True,
                     "file": out_path.name,
@@ -692,7 +783,6 @@ class _AIDFHandler(http.server.SimpleHTTPRequestHandler):
                 c = load_container(target)
                 mode = payload.get("mode", "human_and_ai")
                 out_stem = _safe_aidf_filename(fname.replace(".aidf.pdf", "") + "_locked").replace(".aidf.pdf", "")
-                out_path = DOCS_DIR / f"{out_stem}.aidf.pdf"
                 locked, pq_key = lock_container(
                     c,
                     mode=mode,
@@ -702,7 +792,7 @@ class _AIDFHandler(http.server.SimpleHTTPRequestHandler):
                     create_mlkem_key=bool(payload.get("create_mlkem_key", True)),
                     passkey_prf=payload.get("passkey_prf") or None,
                 )
-                locked.save(out_path)
+                out_path = _save_library_copy(locked, f"{out_stem}.aidf.pdf")
                 res = {"ok": True, "file": out_path.name, "saved_path": str(out_path), "docs_dir": str(DOCS_DIR), "lock_info": get_lock_info(locked)}
                 if pq_key:
                     res["pq_recovery_key"] = pq_key
@@ -721,8 +811,7 @@ class _AIDFHandler(http.server.SimpleHTTPRequestHandler):
                 )
                 if payload.get("save_copy"):
                     out_stem = _safe_aidf_filename(fname.replace("_locked", "").replace(".aidf.pdf", "") + "_unlocked")
-                    out_path = DOCS_DIR / out_stem
-                    unlocked.save(out_path)
+                    out_path = _save_library_copy(unlocked, out_stem)
                     return self._send_json(200, {"ok": True, "file": out_path.name, "saved_path": str(out_path), "docs_dir": str(DOCS_DIR), "title": unlocked.manifest["title"]})
                 return self._send_json(200, {
                     "ok": True,
@@ -742,7 +831,7 @@ class _AIDFHandler(http.server.SimpleHTTPRequestHandler):
                     actor_kind=payload.get("actor_kind", "human"),
                     reason=payload.get("reason", "Updated agent policy capabilities"),
                 )
-                updated.save(target)
+                target = _save_library_copy(updated, fname)
                 return self._send_json(200, {"ok": True, "file": fname, "saved_path": str(target), "ledger_height": updated.ledger["height"]})
             if self.path == "/api/reveal":
                 import subprocess
@@ -767,8 +856,8 @@ class _AIDFHandler(http.server.SimpleHTTPRequestHandler):
                 return self._send_json(200, {"ok": True, "path": str(target)})
             if self.path == "/api/delete-doc":
                 fname = Path(payload["file"]).name
-                target = (DOCS_DIR / fname).resolve()
-                if target.parent != DOCS_DIR.resolve() or not target.exists():
+                target = _resolve_existing_doc(fname)
+                if target is None or target.parent != DOCS_DIR:
                     return self._send_json(404, {"error": "Only files in your saved library folder can be deleted here."})
                 target.unlink()
                 return self._send_json(200, {"ok": True, "deleted": fname, "docs_dir": str(DOCS_DIR)})
@@ -872,10 +961,10 @@ def _cmd_batch(args: argparse.Namespace) -> int:
     res = run_batch(args.action, Path(args.input_dir), Path(args.output) if args.output else None, **kwargs)
     s = res["summary"]
     print(f"Batch {args.action} complete -> {res['output_dir'] or res['input_dir']}")
-    print(f"  total={s['total']} succeeded={s['succeeded']} skipped={s['skipped']} needs_ocr={s['needs_ocr']} warnings={s['with_warnings']} errors={s['errors']}")
+    print(f"  total={s['total']} succeeded={s['succeeded']} skipped={s['skipped']} needs_ocr={s['needs_ocr']} warnings={s['with_warnings']} invalid={s['invalid']} not_aidf={s['not_aidf']} errors={s['errors']}")
     for k, p in res["manifests"].items():
         print(f"  manifest ({k}): {p}")
-    return 0 if s["errors"] == 0 else 1
+    return 1 if s["errors"] or s["invalid"] or (args.action == "verify" and s["not_aidf"]) else 0
 
 
 def _cmd_visual_check(args: argparse.Namespace) -> int:
@@ -890,7 +979,7 @@ def _cmd_visual_check(args: argparse.Namespace) -> int:
         if res["semantic_only_numbers"]:
             print(f"  Numbers only in semantic.json: {', '.join(res['semantic_only_numbers'])}")
         print(f"  Note: {res['note']}")
-    return 0 if res["consistent"] else 1
+    return 2 if res["consistent"] is None else (0 if res["consistent"] else 1)
 
 
 def _cmd_providers(args: argparse.Namespace) -> int:
@@ -901,11 +990,11 @@ def _cmd_providers(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps({"providers": AVAILABLE_PROVIDERS, "ecdsa_signing_backend": ecdsa_backend, **info}, indent=2))
         return 0
-    print(f"AIDF Enterprise Crypto Probe")
-    print(f"  ECDSA P-256 Signing (const-time)  : {ecdsa_backend}")
-    print(f"  Local AES-256-GCM + PBKDF2-SHA256 : READY (built-in)")
+    print("AIDF dependency probe (no service or FIPS validation)")
+    print(f"  ECDSA P-256 signing backend       : {ecdsa_backend}")
+    print(f"  Local AES-256-GCM + PBKDF2-SHA256 : {'Node detected' if info['local_aes_gcm_pbkdf2'] else 'Node required'}")
     print(f"  System OpenSSL                    : {info['system_openssl'] or 'not found'}")
-    print(f"  Node OpenSSL (FIPS 203/205 PQ)    : {info['node_openssl'] or 'not found'} ({'PQ READY' if info['openssl35_pq_available'] else 'upgrade to Node 24+'})")
+    print(f"  Node OpenSSL                      : {info['node_openssl'] or 'not found'}")
     print("  Optional Enterprise Backends:")
     for name, st in info["backends"].items():
         flag = "INSTALLED" if st["available"] else f"not installed ({st['install']})"
@@ -916,7 +1005,7 @@ def _cmd_providers(args: argparse.Namespace) -> int:
 def _cmd_keygen(args: argparse.Namespace) -> int:
     import os
     from .crypto import generate_hybrid_keypair, save_hybrid_keypair
-    out = Path(args.output or "~/.config/aidf/signing_key.json").expanduser().resolve()
+    out = Path(args.output or "~/.config/aidf/signing_key.json").expanduser().absolute()
     if out.exists() and not args.force:
         print(f"Key file already exists: {out} (use --force to overwrite)", file=sys.stderr)
         return 1
@@ -946,9 +1035,6 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     from . import __version__
     if args.key_file:
         os.environ["AIDF_KEY_FILE"] = str(Path(args.key_file).expanduser().resolve())
-    demo_file = EXAMPLES_DIR / "atlas_report_2026.aidf.pdf"
-    if not demo_file.exists():
-        _cmd_demo(argparse.Namespace(output=str(demo_file)))
     docs_dir = _init_docs_dir(args.docs_dir)
     handler = functools.partial(_AIDFHandler, directory=str(VIEWER_DIR))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), handler)
@@ -976,10 +1062,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ins.add_argument("file")
     p_ins.set_defaults(func=_cmd_inspect)
 
-    p_ver = sub.add_parser("verify", help="Verify ECDSA + PQ SLH-DSA + Merkle + Blockchain Ledger + PDF/A-4f + Claims")
+    p_ver = sub.add_parser("verify", help="Verify signed layers, ledger and supported claims")
     p_ver.add_argument("file")
     p_ver.add_argument("--trusted-keys", default=None, help="JSON file with trusted signer public keys (separates intact vs trusted_signer)")
     p_ver.add_argument("--json", action="store_true")
+    p_ver.add_argument("--strict", action="store_true", help="Require --trusted-keys, verified metadata and no review flags")
     p_ver.set_defaults(func=_cmd_verify)
 
     p_clm = sub.add_parser("claims", help="Evaluate computable assertions")
@@ -990,6 +1077,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_qry.add_argument("file")
     p_qry.add_argument("query")
     p_qry.add_argument("-k", "--top-k", type=int, default=4)
+    p_qry.add_argument("--semantic-model", metavar="DIR", help="Use a local MiniLM model for semantic ranking")
     p_qry.set_defaults(func=_cmd_query)
 
     p_ed = sub.add_parser("edit", help="Edit a semantic node & append a PQ-signed block to ledger.json")
@@ -1013,8 +1101,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_co.add_argument("--node", default=None)
     p_co.set_defaults(func=_cmd_checkout)
 
-    p_std = sub.add_parser("standards", help="Validate PDF/A-4f conformance")
+    p_std = sub.add_parser("standards", help="Inspect PDF markers or run external PDF/A-4f validation")
     p_std.add_argument("file")
+    external = p_std.add_mutually_exclusive_group()
+    external.add_argument("--verapdf", action="store_true", help="Require the installed veraPDF CLI and its 4f verdict")
+    external.add_argument("--credentials", action="store_true", help="Require an embedded C2PA credential trusted by the local SDK")
+    p_std.add_argument("--json", action="store_true", help="Emit machine-readable results")
     p_std.set_defaults(func=_cmd_standards)
 
     p_c2 = sub.add_parser("c2pa", help="Export C2PA Content Credentials bridge JSON")
@@ -1036,6 +1128,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_cvt.add_argument("--title", default=None)
     p_cvt.add_argument("--author", default=None)
     p_cvt.add_argument("--rerender", action="store_true", help="Re-render clean AIDF pages instead of preserving original PDF layout")
+    p_cvt.add_argument("--pdf-backend", choices=["basic", "layout"], default="basic", help="Optional PDFium page layout extraction")
+    p_cvt.add_argument("--ocr", action="store_true", help="Run local OCR on textless pages with the layout backend")
+    p_cvt.add_argument("--ocr-language", default="eng", help="Installed Tesseract language code")
     p_cvt.set_defaults(func=_cmd_convert)
 
     p_exp = sub.add_parser("export-blueprint", help="Export an AIDF PDF as AI-editable Blueprint JSON")
@@ -1054,7 +1149,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_lk.add_argument("-o", "--output", required=True)
     p_lk.add_argument("--mode", choices=["human_and_ai", "ai_only"], default="human_and_ai")
     p_lk.add_argument("--passphrase", default=None, help="Passphrase (omit to prompt interactively without exposing in shell history)")
-    p_lk.add_argument("--no-passphrase", action="store_true", help="Skip passphrase prompt (requires --pq-key)")
+    p_lk.add_argument("--no-passphrase", action="store_true", help="Skip prompt when a recovery key or provider is configured")
+    p_lk.add_argument("--key-provider-config", metavar="FILE", help="Operator-controlled key wrapper configuration")
     p_lk.add_argument("--hint", default="")
     p_lk.add_argument("--by", default="Document Owner")
     p_lk.add_argument("--pq-key", action="store_true", help="Also generate a NIST FIPS 203 ML-KEM-768 recovery key")
@@ -1065,9 +1161,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ul.add_argument("-o", "--output", required=True)
     p_ul.add_argument("--passphrase", default=None)
     p_ul.add_argument("--pq-key-file", default=None)
+    p_ul.add_argument("--key-provider-config", metavar="FILE", help="Operator-controlled key wrapper configuration")
+    p_ul.add_argument("--trusted-lock-keys", metavar="FILE", help="Required provider lock signer allowlist")
     p_ul.set_defaults(func=_cmd_unlock)
 
-    p_red = sub.add_parser("redact", help="Policy-driven zero-leakage redaction")
+    p_red = sub.add_parser("redact", help="Redact tagged nodes and rebuild a copy for review")
     p_red.add_argument("file")
     p_red.add_argument("-o", "--output", required=True)
     p_red.add_argument("--tags", default="pii,confidential")
@@ -1084,6 +1182,10 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     p_mcp = sub.add_parser("mcp", help="Run policy-enforcing MCP stdio server for AI agents")
     p_mcp.add_argument("--docs-dir", default=None)
+    p_mcp.add_argument("--read-only", action="store_true", help="Disable tools that write files")
+    p_mcp.add_argument("--trusted-keys", help="Require a signer on this administrator-supplied allowlist for content access")
+    p_mcp.add_argument("--approved-files", type=Path, help="Require strict verification plus a reviewed filename-to-SHA256 JSON list")
+    p_mcp.add_argument("--semantic-model", type=Path, help="Local MiniLM model for aidf_query")
     p_mcp.set_defaults(func=_cmd_mcp)
 
     p_bt = sub.add_parser("batch", help="Batch convert, verify, lock, or report across folders (Box/Dropbox/Google Drive mounts supported)")
@@ -1130,7 +1232,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_srv.set_defaults(func=_cmd_serve)
 
     args = parser.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except (ValueError, OSError, RuntimeError, ImportError) as exc:
+        print(f"aidf {args.command} failed — {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

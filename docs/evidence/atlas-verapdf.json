@@ -1,0 +1,38 @@
+{
+  "validator": "veraPDF",
+  "profile": "PDF/A-4f",
+  "compliant": false,
+  "failed_rules": 6,
+  "failures": [
+    {
+      "clause": "6.1.3",
+      "test": "5",
+      "description": "If a document information dictionary is present, it shall only contain a ModDate entry"
+    },
+    {
+      "clause": "6.1.2",
+      "test": "1",
+      "description": "The file header shall begin at byte zero and shall consist of \"%PDF-2.n\" followed by a single EOL marker, where 'n' is a single digit number between 0 (30h) and 9 (39h)"
+    },
+    {
+      "clause": "6.1.3",
+      "test": "1",
+      "description": "File identifiers shall be defined by the ID entry in a PDF file\u2019s trailer dictionary"
+    },
+    {
+      "clause": "6.1.3",
+      "test": "4",
+      "description": "The Info key shall not be present in the trailer dictionary of PDF/A-4 conforming files unless there exists a PieceInfo entry in the document catalog dictionary"
+    },
+    {
+      "clause": "6.2.10.4.1",
+      "test": "1",
+      "description": "The font programs for all fonts used for rendering within a conforming file shall be embedded within that file, as defined in ISO 32000-2:2020, 9.9"
+    },
+    {
+      "clause": "6.2.4.3",
+      "test": "2",
+      "description": "DeviceRGB shall only be used if a device independent DefaultRGB colour space has been set when the DeviceRGB colour space is used or if the current transparency blending space, when the DeviceRGB colour space is used, is a device independent RGB-based colour space or the current PDF/A OutputIntent, when the DeviceRGB colour space is used, contains an 'RGB ' destination profile"
+    }
+  ]
+}

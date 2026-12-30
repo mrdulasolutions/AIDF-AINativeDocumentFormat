@@ -1,0 +1,73 @@
+{
+  "fixture_sha256": "3f5f9e623215929f02a95f3408ffc8a0241774eb1afa16390d83609db521fe1b",
+  "passages": 18,
+  "default": {
+    "model": "aidf-hybrid-v2-256d",
+    "exact": {
+      "queries": 12,
+      "recall_at_1": 1.0,
+      "recall_at_3": 1.0,
+      "mrr_at_3": 1.0,
+      "missed_top_1": []
+    },
+    "paraphrase": {
+      "queries": 12,
+      "recall_at_1": 0.0833,
+      "recall_at_3": 0.0833,
+      "mrr_at_3": 0.0833,
+      "missed_top_1": [
+        "Can I park my car for free?",
+        "Is there a shuttle to catch my flight?",
+        "Are pets permitted?",
+        "When does breakfast finish?",
+        "What is the checkout deadline?",
+        "Can I get my money back if I cancel the booking?",
+        "Can someone look after my luggage after I check out?",
+        "Where can I do laundry?",
+        "Where is the accessible door for disabled visitors?",
+        "What happens to items left behind by accident?",
+        "Can kids go to the pool alone?"
+      ]
+    },
+    "unrelated": {
+      "queries": 6,
+      "rejection_rate": 1.0,
+      "false_hits": []
+    }
+  },
+  "semantic": {
+    "model": "sentence-transformers/all-MiniLM-L6-v2",
+    "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+    "model_sha256": "6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452",
+    "tokenizer_sha256": "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037",
+    "min_cosine": 0.35,
+    "packages": {
+      "numpy": "2.6.0",
+      "onnxruntime": "1.32.0",
+      "tokenizers": "0.23.3"
+    },
+    "exact": {
+      "queries": 12,
+      "recall_at_1": 1.0,
+      "recall_at_3": 1.0,
+      "mrr_at_3": 1.0,
+      "missed_top_1": []
+    },
+    "paraphrase": {
+      "queries": 12,
+      "recall_at_1": 0.75,
+      "recall_at_3": 0.8333,
+      "mrr_at_3": 0.7917,
+      "missed_top_1": [
+        "Is there a shuttle to catch my flight?",
+        "When does breakfast finish?",
+        "What is the checkout deadline?"
+      ]
+    },
+    "unrelated": {
+      "queries": 6,
+      "rejection_rate": 1.0,
+      "false_hits": []
+    }
+  }
+}

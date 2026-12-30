@@ -3,7 +3,7 @@
   "$id": "https://aidf.dev/schemas/0.1/provenance.schema.json",
   "title": "AIDF Provenance & Cryptographic Signatures Layer",
   "type": "object",
-  "required": ["aidf_version", "hash_algorithm", "merkle_root", "leaves", "signature"],
+  "required": ["aidf_version", "doc_id", "hash_algorithm", "merkle_root", "signed_payload", "leaves", "signature"],
   "properties": {
     "aidf_version": { "type": "string" },
     "doc_id": { "type": "string" },
@@ -33,7 +33,7 @@
         "value_hex": { "type": "string", "pattern": "^[a-f0-9]{128}$" },
         "public_key_jwk": { "type": "object" },
         "signer": { "type": "string" },
-        "trust_tier": { "type": "string", "enum": ["unsigned", "self-signed-verified", "ca-verified"] },
+        "trust_tier": { "type": "string", "enum": ["unsigned", "self-signed-verified", "ca-verified", "pq-hybrid-self-signed"] },
         "signed_at": { "type": "string", "format": "date-time" }
       }
     },

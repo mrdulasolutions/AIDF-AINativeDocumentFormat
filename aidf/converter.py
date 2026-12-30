@@ -15,6 +15,48 @@ from .crypto import HybridKeyPair, KeyPair
 from .pdf_engine import extract_text_from_pdf
 
 
+def _sensitivity_tags(text: str) -> List[str]:
+    tags = []
+    if re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+|\b\d{3}-\d{2}-\d{4}\b", text):
+        tags.append("pii")
+    if re.search(r"\bconfidential\b|\binternal\s+only\b", text, re.IGNORECASE):
+        tags.append("confidential")
+    return tags
+
+
+def _layout_semantic(data: bytes, title: str, ocr: bool, language: str) -> Dict[str, Any]:
+    from .layout import extract_layout
+
+    pages, extraction = extract_layout(data, ocr=ocr, ocr_language=language)
+    nodes: List[Dict[str, Any]] = []
+
+    def append(node_id: str, kind: str, parent: Optional[Dict[str, Any]], text: str, **fields: Any):
+        node = {
+            "id": node_id, "type": kind, "order": len(nodes), "text": text,
+            "parent_id": parent["id"] if parent else None, "children": [],
+            "trust_zone": "UNTRUSTED_DATA", "sensitivity": _sensitivity_tags(text),
+            # Scan findings need coordinates before the data view is rendered.
+            "page": fields.get("source_page", 1) - 1,
+            "bbox": fields.get("source_bbox", [0, 0, 0, 0]),
+            **fields,
+        }
+        if parent:
+            parent["children"].append(node_id)
+        nodes.append(node)
+        return node
+
+    root = append("doc_root", "document", None, title)
+    for number, regions in enumerate(pages, start=1):
+        section = append(f"page_{number}", "section", root, f"Page {number}", source_page=number)
+        for index, region in enumerate(regions, start=1):
+            # Source strings are literal, including Markdown-like text and table pipes.
+            append(f"page_{number}_region_{index}", "paragraph", section, source_page=number, **region)
+    return {
+        "aidf_version": "0.2.0", "root_id": root["id"], "nodes": nodes,
+        "reading_order": [node["id"] for node in nodes[1:]], "extraction": extraction,
+    }
+
+
 def _parse_markdown_to_semantic(md_text: str) -> Tuple[str, Dict[str, Any]]:
     """Parse structured Markdown (headings, paragraphs, tables, lists, code, math, callouts)."""
     lines = md_text.splitlines()
@@ -137,12 +179,7 @@ def _parse_markdown_to_semantic(md_text: str) -> Tuple[str, Dict[str, Any]]:
             p_lines.append(lines[i].strip())
             i += 1
         ptext = " ".join(p_lines)
-        tags: List[str] = []
-        if re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+|\b\d{3}-\d{2}-\d{4}\b", ptext):
-            tags.append("pii")
-        if re.search(r"\bconfidential\b|\binternal\s+only\b", ptext, re.IGNORECASE):
-            tags.append("confidential")
-        add_node("paragraph", ptext, sensitivity=tags)
+        add_node("paragraph", ptext, sensitivity=_sensitivity_tags(ptext))
 
     nodes[0]["text"] = title
     reading_order = [n["id"] for n in nodes if n["type"] != "document"]
@@ -201,15 +238,33 @@ def convert_bytes_to_aidf(
     title_override: Optional[str] = None,
     author_name: Optional[str] = None,
     preserve_layout: bool = True,
+    pdf_backend: str = "basic",
+    ocr: bool = False,
+    ocr_language: str = "eng",
 ) -> AIDFContainer:
     """Convert raw PDF, Markdown, HTML, or TXT bytes into an AIDF v0.2 PQ-hybrid Smart Document.
 
-    When `preserve_layout=True` on an existing PDF, the original PDF's pages and
-    artwork are kept untouched using a non-destructive PDF 2.0 /AF Incremental Update!
+    A preserved PDF keeps its original prefix. The optional layout backend records
+    source coordinates. OCR enables that backend and scans textless pages only.
     """
     path = Path(filename)
     ext = path.suffix.lower()
     source_pdf_bytes: Optional[bytes] = None
+    if pdf_backend not in ("basic", "layout"):
+        raise ValueError("pdf_backend must be 'basic' or 'layout'.")
+    if pdf_backend == "layout" or ocr:
+        if ext != ".pdf" and not data.startswith(b"%PDF-"):
+            raise ValueError("Layout and OCR options require PDF input.")
+        title = title_override or path.stem
+        return pack_container(
+            title=title,
+            subtitle=f"Converted from {path.name} (PDF)",
+            semantic=_layout_semantic(data, title, ocr, ocr_language),
+            authors=[author_name] if author_name else None,
+            keypair=keypair,
+            sources=[{"name": path.name, "kind": "pdf", "bytes": len(data)}],
+            source_pdf_bytes=data if preserve_layout else None,
+        )
 
     if ext == ".pdf" or data.startswith(b"%PDF-"):
         if preserve_layout:
@@ -265,12 +320,18 @@ def convert_bytes_to_aidf(
         source_kind = "markdown" if ext in (".md", ".markdown") else "text"
 
     parsed_title, semantic = _parse_markdown_to_semantic(md_text)
+    if source_kind == "pdf":
+        semantic["extraction"] = {
+            "method": "pdf_text_streams",
+            "status": "partial" if pages_text else "no_text",
+            "text_streams": len(pages_text),
+        }
     final_title = title_override or (parsed_title if parsed_title != "Converted Document" else path.stem)
     authors = [author_name] if author_name else None
 
     return pack_container(
         title=final_title,
-        subtitle=f"Converted from {path.name} ({source_kind.upper()}) into a Smart Verified PDF",
+        subtitle=f"Converted from {path.name} ({source_kind.upper()})",
         authors=authors,
         semantic=semantic,
         keypair=keypair,
@@ -285,6 +346,9 @@ def convert_file_to_aidf(
     title_override: Optional[str] = None,
     author_name: Optional[str] = None,
     preserve_layout: bool = True,
+    pdf_backend: str = "basic",
+    ocr: bool = False,
+    ocr_language: str = "eng",
 ) -> AIDFContainer:
     """Convert an existing Markdown, HTML, TXT, or standard PDF file into AIDF v0.2."""
     path = Path(input_path)
@@ -295,4 +359,7 @@ def convert_file_to_aidf(
         title_override=title_override,
         author_name=author_name,
         preserve_layout=preserve_layout,
+        pdf_backend=pdf_backend,
+        ocr=ocr,
+        ocr_language=ocr_language,
     )

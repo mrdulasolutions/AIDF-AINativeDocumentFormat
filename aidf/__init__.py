@@ -1,4 +1,4 @@
-"""AIDF — AI-Native Document Format v0.2 Reference SDK (PQ-Hybrid + Blockchain Ledger + MCP + PDF/A-4f + C2PA)."""
+"""AIDF reference SDK for PDFs with signed data layers."""
 
 from .container import (
     AIDFContainer,

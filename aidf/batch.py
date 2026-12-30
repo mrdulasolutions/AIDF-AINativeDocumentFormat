@@ -16,7 +16,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from .container import edit_policy_capabilities, load_container, verify_container
 from .converter import convert_file_to_aidf
-from .crypto import sha256_hex
+from .crypto import sha256_hex, write_private_json
 from .locking import get_lock_info, is_container_locked, lock_container
 from .pdf_engine import extract_text_from_pdf
 from .report import build_ai_report
@@ -198,12 +198,12 @@ def _process_one(
             rec["doc_id"] = c.manifest["doc_id"]
             rec["pages"] = len(c.manifest.get("pages", []))
             rec["preserved_original_layout"] = bool(c.manifest.get("preserved_original_layout", False))
-            if is_container_locked(c):
+            ver = verify_container(c)
+            rec["valid"] = bool(ver["valid"])
+            if is_container_locked(c) and ver["valid"]:
                 info = get_lock_info(c) or {}
                 rec["status"] = f"locked_{info.get('mode', 'human_and_ai')}"
                 return rec
-            ver = verify_container(c)
-            rec["valid"] = bool(ver["valid"])
             rec["warnings"] = len(c.policy.get("security_scan", {}).get("findings", []))
             rec["status"] = "ok" if ver["valid"] else "invalid"
             return rec
@@ -239,7 +239,7 @@ def _process_one(
             locked.save(out_path)
             if pq_key:
                 key_path = out_path.with_suffix(".pqkey.json")
-                key_path.write_text(json.dumps(pq_key, indent=2) + "\n", encoding="utf-8")
+                write_private_json(key_path, pq_key)
             rec["output"] = str(out_rel)
             rec["doc_id"] = locked.manifest["doc_id"]
             rec["pages"] = len(locked.manifest.get("pages", []))
@@ -258,7 +258,7 @@ def _process_one(
             rec["valid"] = bool(rep["trust"].get("overall_valid")) if not rep.get("locked") else None
             rec["warnings"] = int(rep["safety"].get("warning_count", 0))
             rec["verdict"] = rep["summary"]["verdict"]
-            rec["status"] = "locked" if rep.get("locked") else "ok"
+            rec["status"] = "locked" if rep.get("locked") else ("ok" if rec["valid"] else "invalid")
             return rec
 
         raise ValueError(f"Unknown batch action: {action}")
@@ -378,6 +378,7 @@ def run_batch(
         "needs_ocr": sum(1 for r in records if r.get("needs_ocr")),
         "with_warnings": sum(1 for r in records if (r.get("warnings") or 0) > 0),
         "not_aidf": sum(1 for r in records if r["status"] == "not_aidf"),
+        "invalid": sum(1 for r in records if r["status"] == "invalid"),
         "locked": sum(1 for r in records if str(r["status"]).startswith("locked") or r["status"] == "already_locked"),
         "errors": sum(1 for r in records if r["status"] == "error"),
     }

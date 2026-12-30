@@ -9,7 +9,10 @@ export function canonicalJson(val: unknown): string {
 }
 
 export async function sha256Bytes(data: Uint8Array): Promise<Uint8Array> {
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", data);
+  const bytes = data.buffer instanceof ArrayBuffer
+    ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+    : Uint8Array.from(data);
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
   return new Uint8Array(digest);
 }
 
@@ -19,7 +22,7 @@ export async function sha256Hex(input: string | Uint8Array): Promise<string> {
   return bytesToHex(d);
 }
 
-export function hexToBytes(hex: string): Uint8Array {
+export function hexToBytes(hex: string) {
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   return out;
@@ -304,7 +307,7 @@ export async function verifyHybridSignature(
       { name: "ECDSA", hash: "SHA-256" },
       key,
       hexToBytes(sigObj.value_hex),
-      msgBytes
+      Uint8Array.from(msgBytes)
     );
   } catch {
     ecdsaOk = false;

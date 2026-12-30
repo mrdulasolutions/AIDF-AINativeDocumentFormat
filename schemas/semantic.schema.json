@@ -8,6 +8,42 @@
     "aidf_version": { "type": "string" },
     "root_id": { "type": "string" },
     "reading_order": { "type": "array", "items": { "type": "string" } },
+    "source_pdf": {
+      "type": "object",
+      "required": ["length", "sha256"],
+      "properties": {
+        "length": { "type": "integer", "minimum": 1 },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "extraction": {
+      "type": "object",
+      "required": ["method", "status"],
+      "oneOf": [
+        {
+          "required": ["text_streams"],
+          "properties": {
+            "method": { "const": "pdf_text_streams" },
+            "status": { "enum": ["partial", "no_text"] }
+          }
+        },
+        {
+          "required": ["page_count", "pages_without_text", "ocr_pages", "region_count"],
+          "properties": {
+            "method": { "const": "pdfium_layout" },
+            "status": { "enum": ["complete", "partial", "no_text"] }
+          }
+        }
+      ],
+      "properties": {
+        "text_streams": { "type": "integer", "minimum": 0 },
+        "page_count": { "type": "integer", "minimum": 1 },
+        "region_count": { "type": "integer", "minimum": 0 },
+        "pages_without_text": { "$ref": "#/$defs/sourcePages" },
+        "ocr_pages": { "$ref": "#/$defs/sourcePages" },
+        "ocr_language": { "type": "string" }
+      }
+    },
     "nodes": {
       "type": "array",
       "items": {
@@ -22,12 +58,21 @@
             "enum": [
               "document", "section", "heading", "paragraph", "list", "list_item",
               "table", "figure", "formula", "callout", "code", "footnote",
-              "signature_block", "header", "footer"
+              "signature_block", "header", "footer", "kpi_row", "quote", "divider"
             ]
           },
           "level": { "type": "integer", "minimum": 1, "maximum": 6 },
           "order": { "type": "integer", "minimum": 0 },
           "page": { "type": "integer", "minimum": 0 },
+          "source_page": { "type": "integer", "minimum": 1 },
+          "source_method": { "enum": ["pdfium", "tesseract"] },
+          "source_bbox": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "ocr_confidence": { "type": "number", "minimum": 0, "maximum": 100 },
           "bbox": {
             "type": "array",
             "items": { "type": "number" },
@@ -69,6 +114,13 @@
           }
         }
       }
+    }
+  },
+  "$defs": {
+    "sourcePages": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "integer", "minimum": 1 }
     }
   }
 }

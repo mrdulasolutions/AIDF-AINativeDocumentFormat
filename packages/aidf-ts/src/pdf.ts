@@ -10,10 +10,16 @@ function latin1(bytes: Uint8Array, start = 0, end = bytes.length): string {
 
 async function inflateZlib(bytes: Uint8Array): Promise<Uint8Array> {
   const ds = new DecompressionStream("deflate");
-  const writer = ds.writable.getWriter();
-  writer.write(bytes);
-  writer.close();
-  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+  let total = 0;
+  const limited = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      total += chunk.byteLength;
+      if (total > 50 * 1024 * 1024) throw new Error("AIDF stream exceeds 50 MiB");
+      controller.enqueue(chunk);
+    },
+  });
+  const stream = new Response(Uint8Array.from(bytes)).body!.pipeThrough(ds).pipeThrough(limited);
+  return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
 function unescapePdfString(s: string): string {
@@ -83,7 +89,7 @@ export async function parseAidfPdf(input: ArrayBuffer | Uint8Array): Promise<AID
   const afM = cat.text.match(/\/AF\s*\[([^\]]+)\]/);
   const fspecs = afM ? [...afM[1].matchAll(/(\d+)\s+\d+\s+R/g)].map(m => parseInt(m[1], 10)) : [];
 
-  const decoder = new TextDecoder("utf-8");
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const rawLayers: Record<string, string> = {};
   const parsed: Record<string, unknown> = {};
 
@@ -93,7 +99,9 @@ export async function parseAidfPdf(input: ArrayBuffer | Uint8Array): Promise<AID
     const rm = fo.text.match(/\/EF\s*<<[^>]*(?:\/UF|\/F)\s+(\d+)\s+\d+\s+R/);
     if (!nm || !rm) continue;
     const path = unescapePdfString(nm[1] || nm[2]);
+    if (!/^aidf\/[a-z]+\.json$/.test(path)) continue;
     const shortName = path.replace(/^aidf\//, "").replace(/\.json$/, "");
+    if (Object.hasOwn(rawLayers, shortName)) throw new Error(`Ambiguous AIDF attachment: ${path}`);
     const so = readObj(parseInt(rm[1], 10));
     const sm = so.text.match(/stream\r?\n/);
     if (!sm) continue;

@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- The SDK now packs JavaScript and TypeScript declarations. A clean consumer imports `@aidf/core` and verifies and searches the Atlas example in CI.
+
+- Added reviewed-file approval lists for read-only MCP. Verification reports include the complete file digest. The local pilot drill covers revocation and recovery with a fresh wheel.
+- Added optional PDFium layout extraction, Tesseract OCR, source citations, MiniLM retrieval and labeled synthetic benchmarks.
+- Added provider-backed content-key wrapping for document locks. Managed recovery checks the operator configuration and an independently trusted lock signer.
+- Added external C2PA inspection and machine-readable veraPDF results. See [local validation evidence and open gates](docs/RELEASE_EVIDENCE.md).
+- Packaged the viewer, schemas and selected examples in the wheel. Editing a bundled example in the viewer saves a library copy. The default output directory for CLI demo and creation is the working directory.
+
+- Added strict intake checks, signed source PDF prefix hashes for new wraps, and cross-reader regression tests. A failed layout-preserving import now raises an error. Use explicit re-rendering if appropriate.
+- Added MCP read-only and server-pinned trust options. Resource reads now apply the same policy as report tools. Output tools require a new filename. Batch verification returns nonzero for invalid or unrecognized PDFs.
+- Removed unverified PDF/A declarations. Local preflight reports `markers_ok`, keeps the legacy `ready` flag false and reports conformance as `not_validated`. Added optional `standards --verapdf`. An unavailable visual comparison returns `consistent: null` and CLI exit 2.
+- Report verdicts now use `intact` or `intact_with_warnings` for passing documents. The signature field is `pq_ok`. The TypeScript verifier requires an unlocked document.
+- Smart-data-only locking now avoids retaining plaintext AIDF revisions. Container signing requires a hybrid key pair. Read the [key and lock migration notes](SECURITY.md) before trusting older files.
+
 ## v0.4.0 — 2026-12-23
 - **PDF 1.5+ Compressed XRef & Object Streams**: Added `/Type /XRef` stream parsing (with PNG predictor 10–14 unfiltering) and `/Type /ObjStm` reading in `aidf/pdf_engine.py`, expanding non-destructive wrap support to modern PDFs exported by Chrome, Preview, Figma, Canva, and Google Docs.
 - **Visual-vs-Semantic Spoofing Detector**: Added `aidf/visual_diff.py` and `aidf visual-check` (also wired into `aidf verify` and AI reports) to catch mismatches between visible PDF numbers/text and `aidf/semantic.json`.

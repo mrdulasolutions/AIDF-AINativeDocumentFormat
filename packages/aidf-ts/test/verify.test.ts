@@ -24,6 +24,21 @@ console.log("TypeScript SDK @aidf/core verification:", JSON.stringify({
 }, null, 2));
 
 assert.equal(ver.merkleOk, true, "Merkle root must verify");
+assert.equal(ver.valid, true);
+assert.equal(ver.signerStatus, "unverified_self_signed");
+assert.equal(ver.ledgerBound, true);
+assert.equal(ver.stateChainOk, true);
+for (const mutate of [
+  (copy: typeof doc) => { copy.provenance.signed_payload += "changed"; },
+  (copy: typeof doc) => { copy.manifest.doc_id += "changed"; },
+  (copy: typeof doc) => { copy.manifest.layers.ledger.sha256 = ""; },
+  (copy: typeof doc) => { copy.policy.capabilities.allow_read = false; },
+  (copy: typeof doc) => { copy.state.head_event_hash = ""; },
+]) {
+  const copy = structuredClone(doc);
+  mutate(copy);
+  assert.equal((await verifyDocument(copy)).valid, false);
+}
 assert.equal(ver.ecdsaOk, true, "ECDSA P-256 must verify");
 assert.equal(ver.pqOk, true, "Post-quantum FIPS 205 SLH-DSA-SHA2-128f must verify in pure TS");
 assert.equal(ver.ledger.valid, true, "All blockchain ledger blocks + PQ sigs must verify");

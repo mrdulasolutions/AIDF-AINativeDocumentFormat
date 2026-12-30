@@ -1,0 +1,32 @@
+{
+  "pdfium": "5.16.1",
+  "native": {
+    "pages": 3,
+    "regions_expected": 10,
+    "regions_found": 10,
+    "exact_page_text_recall": 1.0,
+    "exact_page_text_precision": 1.0,
+    "located_within_6pt": 1.0,
+    "numeric_tokens_expected": 4,
+    "numeric_tokens_match": true,
+    "page_coverage_matches": true,
+    "ocr_pages": [],
+    "passed": true
+  },
+  "tesserocr": "2.13.0",
+  "ocr": {
+    "pages": 1,
+    "regions_expected": 2,
+    "regions_found": 2,
+    "exact_page_text_recall": 1.0,
+    "exact_page_text_precision": 1.0,
+    "located_within_6pt": 1.0,
+    "numeric_tokens_expected": 2,
+    "numeric_tokens_match": true,
+    "page_coverage_matches": true,
+    "ocr_pages": [
+      1
+    ],
+    "passed": true
+  }
+}

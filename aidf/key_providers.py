@@ -1,20 +1,19 @@
-"""Pluggable enterprise key-wrapping & crypto capability detection for AIDF v0.3.
-
-Keeps the core `.aidf.pdf` container zero-dependency while letting regulated
-organizations plug in FIPS/OpenSSL 3.5, liboqs, AWS KMS, Google Cloud KMS,
-Azure Key Vault / Managed HSM, or HashiCorp Vault for envelope encryption
-(`AES-256-GCM` DEK wrapped by the customer's chosen hardware/KMS master key).
-"""
+"""Optional content-key wrappers. Provider and key selection belong to the operator."""
 
 from __future__ import annotations
 
 import base64
 import importlib.util
+import json
 import os
+import re
 import shutil
 import subprocess
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Optional
+from functools import cached_property
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlsplit
 
 from .encryption import (
     PBKDF2_ITERATIONS,
@@ -70,7 +69,7 @@ def probe_enterprise_capabilities() -> Dict[str, Any]:
             node_pq_ok = False
 
     return {
-        "local_aes_gcm_pbkdf2": True,
+        "local_aes_gcm_pbkdf2": bool(node_ossl),
         "system_openssl": sys_ossl,
         "node_openssl": node_ossl,
         "openssl35_pq_available": node_pq_ok,
@@ -84,8 +83,8 @@ def probe_enterprise_capabilities() -> Dict[str, Any]:
             "pkcs11_hsm": {"available": _has_module("pkcs11"), "install": "pip install python-pkcs11"},
         },
         "recommended_fips_path": (
-            "Use OpenSSL 3.5 FIPS provider (via Node 24 / Python cryptography) or customer HSM/KMS "
-            "for envelope key wrapping so master keys never leave hardware."
+            "This probe checks dependencies only. Verify the deployed module, configuration and "
+            "certificate separately. Cloud key wrapping requires explicit operator configuration."
         ),
     }
 
@@ -94,6 +93,29 @@ class KeyWrapper(ABC):
     """Abstract envelope-encryption key wrapper (wraps/unwraps a 32-byte AES-256-GCM DEK)."""
 
     provider_id: str
+
+    @property
+    def key_identity(self) -> Dict[str, str]:
+        """Return public pinned key fields for managed locks. Local recovery uses separate options."""
+        raise ValueError("Managed locks require a provider with a pinned key identity.")
+
+    def pinned_identity(self) -> Dict[str, str]:
+        """Require a fully specified identity before contacting a managed key service."""
+        identity = self.key_identity
+        if not identity or not all(isinstance(v, str) and v.strip() for v in identity.values()):
+            raise ValueError("A nonempty operator-pinned key identity is required.")
+        return identity
+
+    def managed_identity(self) -> Dict[str, str]:
+        """Return the binding for a high-level managed lock, including any private endpoint."""
+        return self.pinned_identity()
+
+    def check_identity(self, wrapped: Dict[str, Any]) -> None:
+        """Compare provider metadata against local configuration before any provider call."""
+        identity = self.pinned_identity()
+        if (not isinstance(wrapped, dict) or wrapped.get("provider") != self.provider_id
+                or any(wrapped.get(k) != v for k, v in identity.items())):
+            raise ValueError("Key provider or key identity does not match the operator configuration.")
 
     @abstractmethod
     def wrap_cek(self, cek32: bytes, context: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
@@ -169,28 +191,54 @@ class AwsKmsKeyWrapper(KeyWrapper):
     provider_id = "aws-kms"
 
     def __init__(self, key_id: str, region_name: Optional[str] = None) -> None:
+        self.key_id = key_id
+        self.region_name = region_name
+
+    @property
+    def key_identity(self) -> Dict[str, str]:
+        return {"key_id": self.key_id}
+
+    def managed_identity(self) -> Dict[str, str]:
+        identity = self.pinned_identity()
+        arn = re.fullmatch(r"arn:[\w-]+:kms:([\w-]+):\d{12}:key/[\w-]+", self.key_id)
+        if not arn or (self.region_name is not None and self.region_name != arn.group(1)):
+            raise ValueError("Use a full AWS KMS key ARN matching the configured region.")
+        return identity
+
+    @cached_property
+    def _client(self) -> Any:
         if not _has_module("boto3"):
             raise RuntimeError("AWS KMS support requires boto3. Install with: pip install 'aidf[aws]'")
         import boto3  # type: ignore
-        self.key_id = key_id
-        self._client = boto3.client("kms", region_name=region_name)
+        region = self.region_name
+        if region is None and self.key_id.startswith("arn:") and ":kms:" in self.key_id:
+            region = self.key_id.split(":")[3]
+        return boto3.client("kms", region_name=region)
 
     def wrap_cek(self, cek32: bytes, context: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
         kwargs: Dict[str, Any] = {"KeyId": self.key_id, "Plaintext": cek32}
         if context:
             kwargs["EncryptionContext"] = {str(k): str(v) for k, v in context.items()}
         resp = self._client.encrypt(**kwargs)
+        if self.key_id.startswith("arn:") and ":key/" in self.key_id and resp.get("KeyId") != self.key_id:
+            raise ValueError("AWS KMS did not return the configured key ARN.")
         return {
             "provider": self.provider_id,
-            "key_id": resp.get("KeyId", self.key_id),
+            "key_id": self.key_id,
             "ciphertext_b64": base64.b64encode(resp["CiphertextBlob"]).decode("ascii"),
         }
 
     def unwrap_cek(self, wrapped: Dict[str, Any], context: Optional[Dict[str, str]] = None) -> bytes:
-        kwargs: Dict[str, Any] = {"CiphertextBlob": base64.b64decode(wrapped["ciphertext_b64"])}
+        self.check_identity(wrapped)
+        kwargs: Dict[str, Any] = {
+            "KeyId": self.key_id,
+            "CiphertextBlob": base64.b64decode(wrapped["ciphertext_b64"], validate=True),
+        }
         if context:
             kwargs["EncryptionContext"] = {str(k): str(v) for k, v in context.items()}
         resp = self._client.decrypt(**kwargs)
+        if self.key_id.startswith("arn:") and ":key/" in self.key_id and resp.get("KeyId") != self.key_id:
+            raise ValueError("AWS KMS did not return the configured key ARN.")
         return bytes(resp["Plaintext"])
 
 
@@ -200,11 +248,25 @@ class GcpKmsKeyWrapper(KeyWrapper):
     provider_id = "gcp-kms"
 
     def __init__(self, key_resource_name: str) -> None:
+        self.key_resource_name = key_resource_name
+
+    @property
+    def key_identity(self) -> Dict[str, str]:
+        return {"key_name": self.key_resource_name}
+
+    def managed_identity(self) -> Dict[str, str]:
+        identity = self.pinned_identity()
+        if not re.fullmatch(r"projects/[\w.-]+/locations/[\w-]+/keyRings/[\w-]+/cryptoKeys/[\w-]+",
+                            self.key_resource_name):
+            raise ValueError("Use a full Google Cloud KMS CryptoKey resource name.")
+        return identity
+
+    @cached_property
+    def _client(self) -> Any:
         if not _has_module("google.cloud.kms"):
             raise RuntimeError("Google Cloud KMS requires google-cloud-kms. Install with: pip install 'aidf[gcp]'")
         from google.cloud import kms  # type: ignore
-        self.key_resource_name = key_resource_name
-        self._client = kms.KeyManagementServiceClient()
+        return kms.KeyManagementServiceClient()
 
     def wrap_cek(self, cek32: bytes, context: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
         aad = str((context or {}).get("aad", "aidf-gcp-kms")).encode("utf-8")
@@ -220,13 +282,22 @@ class GcpKmsKeyWrapper(KeyWrapper):
         }
 
     def unwrap_cek(self, wrapped: Dict[str, Any], context: Optional[Dict[str, str]] = None) -> bytes:
+        self.check_identity(wrapped)
         aad = str((context or {}).get("aad", "aidf-gcp-kms")).encode("utf-8")
+        ciphertext = base64.b64decode(wrapped["ciphertext_b64"], validate=True)
         resp = self._client.decrypt(request={
-            "name": wrapped.get("key_name", self.key_resource_name),
-            "ciphertext": base64.b64decode(wrapped["ciphertext_b64"]),
+            "name": self.key_resource_name,
+            "ciphertext": ciphertext,
             "additional_authenticated_data": aad,
         })
         return bytes(resp.plaintext)
+
+
+def _https_endpoint(value: Optional[str]) -> str:
+    url = urlsplit(value or "")
+    if url.scheme != "https" or not url.hostname or url.username is not None or url.query or url.fragment:
+        raise ValueError("Expected an HTTPS endpoint without embedded credentials or query parameters.")
+    return url.path
 
 
 class AzureKeyVaultWrapper(KeyWrapper):
@@ -235,13 +306,30 @@ class AzureKeyVaultWrapper(KeyWrapper):
     provider_id = "azure-key-vault"
 
     def __init__(self, key_id: str) -> None:
+        self.key_id = key_id
+
+    @property
+    def key_identity(self) -> Dict[str, str]:
+        return {"key_id": self.key_id, "algorithm": "RSA-OAEP-256"}
+
+    def managed_identity(self) -> Dict[str, str]:
+        identity = self.pinned_identity()
+        if not re.fullmatch(r"/keys/[\w-]+/[\w-]+", _https_endpoint(self.key_id)):
+            raise ValueError("Azure key ID must include the key version.")
+        return identity
+
+    @cached_property
+    def _client(self) -> Any:
         if not (_has_module("azure.keyvault.keys") and _has_module("azure.identity")):
             raise RuntimeError("Azure Key Vault requires azure-keyvault-keys and azure-identity. Install with: pip install 'aidf[azure]'")
         from azure.identity import DefaultAzureCredential  # type: ignore
-        from azure.keyvault.keys.crypto import CryptographyClient, EncryptionAlgorithm  # type: ignore
-        self.key_id = key_id
-        self._alg = EncryptionAlgorithm.rsa_oaep_256
-        self._client = CryptographyClient(key_id, credential=DefaultAzureCredential())
+        from azure.keyvault.keys.crypto import CryptographyClient  # type: ignore
+        return CryptographyClient(self.key_id, credential=DefaultAzureCredential())
+
+    @cached_property
+    def _alg(self) -> Any:
+        from azure.keyvault.keys.crypto import KeyWrapAlgorithm  # type: ignore
+        return KeyWrapAlgorithm.rsa_oaep_256
 
     def wrap_cek(self, cek32: bytes, context: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
         resp = self._client.wrap_key(self._alg, cek32)
@@ -253,7 +341,9 @@ class AzureKeyVaultWrapper(KeyWrapper):
         }
 
     def unwrap_cek(self, wrapped: Dict[str, Any], context: Optional[Dict[str, str]] = None) -> bytes:
-        resp = self._client.unwrap_key(self._alg, base64.b64decode(wrapped["ciphertext_b64"]))
+        self.check_identity(wrapped)
+        ciphertext = base64.b64decode(wrapped["ciphertext_b64"], validate=True)
+        resp = self._client.unwrap_key(self._alg, ciphertext)
         return bytes(resp.key)
 
 
@@ -263,12 +353,25 @@ class VaultTransitWrapper(KeyWrapper):
     provider_id = "hashicorp-vault"
 
     def __init__(self, key_name: str, url: Optional[str] = None, token: Optional[str] = None, mount_point: str = "transit") -> None:
+        self.key_name = key_name
+        self.mount_point = mount_point
+        self._url = url or os.environ.get("VAULT_ADDR", "")
+        self._token = token
+
+    @property
+    def key_identity(self) -> Dict[str, str]:
+        return {"key_name": self.key_name, "mount_point": self.mount_point}
+
+    def managed_identity(self) -> Dict[str, str]:
+        _https_endpoint(self._url)
+        return {**self.pinned_identity(), "endpoint": self._url.rstrip("/")}
+
+    @cached_property
+    def _client(self) -> Any:
         if not _has_module("hvac"):
             raise RuntimeError("HashiCorp Vault requires hvac. Install with: pip install 'aidf[vault]'")
         import hvac  # type: ignore
-        self.key_name = key_name
-        self.mount_point = mount_point
-        self._client = hvac.Client(url=url or os.environ.get("VAULT_ADDR"), token=token or os.environ.get("VAULT_TOKEN"))
+        return hvac.Client(url=self._url or None, token=self._token or os.environ.get("VAULT_TOKEN"))
 
     def wrap_cek(self, cek32: bytes, context: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
         resp = self._client.secrets.transit.encrypt_data(
@@ -284,10 +387,11 @@ class VaultTransitWrapper(KeyWrapper):
         }
 
     def unwrap_cek(self, wrapped: Dict[str, Any], context: Optional[Dict[str, str]] = None) -> bytes:
+        self.check_identity(wrapped)
         resp = self._client.secrets.transit.decrypt_data(
-            name=wrapped.get("key_name", self.key_name),
+            name=self.key_name,
             ciphertext=wrapped["ciphertext"],
-            mount_point=wrapped.get("mount_point", self.mount_point),
+            mount_point=self.mount_point,
         )
         return base64.b64decode(resp["data"]["plaintext"])
 
@@ -316,3 +420,27 @@ def get_key_wrapper(provider: str, **kwargs: Any) -> KeyWrapper:
     if cls is None:
         raise ValueError(f"Unknown key provider '{provider}'. Available: {', '.join(AVAILABLE_PROVIDERS)}")
     return cls(**kwargs)
+
+
+def load_key_provider_config(path: Any) -> Tuple[KeyWrapper, str]:
+    """Read a local operator-owned JSON configuration without connecting to a service."""
+    config = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
+    if not isinstance(config, dict) or not all(isinstance(v, str) and v.strip() for v in config.values()):
+        raise ValueError("Provider configuration must contain only nonempty string fields.")
+    provider = config.pop("provider", "")
+    context = config.pop("context", "")
+    # Only explicit public options are accepted. Credentials come from the provider SDK.
+    allowed = {
+        "aws-kms": ({"key_id"}, {"region_name"}),
+        "azure-key-vault": ({"key_id"}, set()),
+        "gcp-kms": ({"key_resource_name"}, set()),
+        "hashicorp-vault": ({"key_name", "url"}, {"mount_point"}),
+    }
+    if provider not in allowed or not context:
+        raise ValueError("Managed key configuration requires a supported provider and context.")
+    required, optional = allowed[provider]
+    if not required <= config.keys() <= (required | optional):
+        raise ValueError("Missing or unexpected key provider configuration fields.")
+    wrapper = get_key_wrapper(provider, **config)
+    wrapper.managed_identity()
+    return wrapper, context

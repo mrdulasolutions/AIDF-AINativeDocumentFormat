@@ -5,7 +5,7 @@
   "type": "object",
   "required": ["aidf_version", "doc_id", "title", "created_at", "conformance", "pages", "layers"],
   "properties": {
-    "aidf_version": { "type": "string", "const": "0.1.0" },
+    "aidf_version": { "type": "string", "enum": ["0.1.0", "0.2.0"] },
     "doc_id": { "type": "string", "pattern": "^urn:aidf:sha256:[a-f0-9]{64}$" },
     "title": { "type": "string", "minLength": 1 },
     "subtitle": { "type": "string" },
@@ -13,7 +13,7 @@
     "language": { "type": "string", "default": "en" },
     "created_at": { "type": "string", "format": "date-time" },
     "generator": { "type": "string" },
-    "conformance": { "type": "string", "enum": ["AIDF-Core", "AIDF-Verified", "AIDF-Full"] },
+    "conformance": { "type": "string", "enum": ["AIDF-Core", "AIDF-Verified", "AIDF-Full", "AIDF-Full-PQ"] },
     "parent_doc_id": { "type": ["string", "null"] },
     "sensitivity_tags": { "type": "array", "items": { "type": "string" } },
     "pages": {

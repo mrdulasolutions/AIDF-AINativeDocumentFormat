@@ -1,0 +1,58 @@
+{
+  "passages": {
+    "parking": "Guests may leave their vehicles in the underground garage for up to two hours without charge.",
+    "ev": "Two electric vehicle charging stations are located on level three of the south parking structure.",
+    "shuttle": "A complimentary bus runs between the airport and the hotel every half hour.",
+    "bikes": "Bicycles must be secured to the racks behind the loading dock.",
+    "pets": "Dogs and cats are welcome in designated rooms on the ground floor.",
+    "breakfast": "The morning buffet is served in the courtyard until ten o'clock.",
+    "checkout": "Departing guests must vacate their accommodation by noon.",
+    "refund": "Cancellations received 48 hours before arrival qualify for a full refund.",
+    "luggage": "The concierge will store suitcases until the evening of departure.",
+    "laundry": "Washers and dryers are available beside the second floor ice machine.",
+    "access": "Wheelchair users may enter through the step-free entrance on Cedar Street.",
+    "lost": "Unclaimed belongings are kept at reception for 30 days before donation to charity.",
+    "wifi": "The wireless network password appears on the sleeve of your room key.",
+    "pool": "Children must be accompanied by an adult in the swimming area.",
+    "meeting": "The conference suite seats fifty attendees and includes a projector.",
+    "gym": "The fitness center opens at six in the morning and closes at midnight.",
+    "hours": "The reception desk is staffed around the clock, including weekends.",
+    "quiet": "Please keep noise to a minimum between 10 PM and 7 AM."
+  },
+  "exact": {
+    "underground garage": "parking",
+    "electric vehicle charging stations": "ev",
+    "airport bus": "shuttle",
+    "bicycles loading dock": "bikes",
+    "dogs and cats": "pets",
+    "morning buffet": "breakfast",
+    "full refund": "refund",
+    "store suitcases": "luggage",
+    "Cedar Street": "access",
+    "wireless network password": "wifi",
+    "conference suite": "meeting",
+    "fitness center": "gym"
+  },
+  "paraphrase": {
+    "Can I park my car for free?": "parking",
+    "Is there a shuttle to catch my flight?": "shuttle",
+    "Are pets permitted?": "pets",
+    "When does breakfast finish?": "breakfast",
+    "What is the checkout deadline?": "checkout",
+    "Can I get my money back if I cancel the booking?": "refund",
+    "Can someone look after my luggage after I check out?": "luggage",
+    "Where can I do laundry?": "laundry",
+    "Where is the accessible door for disabled visitors?": "access",
+    "What happens to items left behind by accident?": "lost",
+    "Can kids go to the pool alone?": "pool",
+    "Is anyone at the front desk late at night?": "hours"
+  },
+  "unrelated": [
+    "Can I grow tomatoes on a balcony?",
+    "What is the latitude of the equator?",
+    "How do I design a circuit board?",
+    "Who wrote the play Hamlet?",
+    "What is the capital of Peru?",
+    "Which instrument plays the melody?"
+  ]
+}

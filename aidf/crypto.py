@@ -403,6 +403,23 @@ DEFAULT_KEY_PATH_CANDIDATES = (
 )
 
 
+def write_private_json(path: Any, payload: Dict[str, Any]) -> None:
+    """Publish a complete private file by replacing the directory entry atomically."""
+    import os
+    import tempfile
+    from pathlib import Path
+
+    dest = Path(path)
+    tmp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=dest.parent, delete=False)
+    try:
+        with tmp:
+            json.dump(payload, tmp, indent=2)
+            tmp.write("\n")
+        os.replace(tmp.name, dest)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
 def save_hybrid_keypair(
     keypair: HybridKeyPair,
     path: Any,
@@ -412,7 +429,7 @@ def save_hybrid_keypair(
     import os
     from pathlib import Path
 
-    out_path = Path(path).expanduser().resolve()
+    out_path = Path(path).expanduser().absolute()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     bundle = keypair.export_private_bundle()
     raw = json.dumps(bundle, indent=2).encode("utf-8")
@@ -436,11 +453,7 @@ def save_hybrid_keypair(
     else:
         payload = bundle
 
-    out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    try:
-        os.chmod(out_path, 0o600)
-    except OSError:
-        pass
+    write_private_json(out_path, payload)
     return out_path
 
 
@@ -480,6 +493,8 @@ def load_default_signing_keypair(label: str = "aidf-author") -> Optional[HybridK
         p = Path(raw_p).expanduser()
         if p.exists() and p.is_file():
             return load_hybrid_keypair(p, passphrase=env_pw)
+    if env_path:
+        raise FileNotFoundError("Configured AIDF_KEY_FILE is missing or is not a regular file.")
     return None
 
 

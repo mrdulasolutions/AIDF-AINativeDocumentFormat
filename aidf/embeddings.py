@@ -1,6 +1,6 @@
 """AIDF Offline Search Engine v2 (`aidf-hybrid-v2`).
 
-Zero-dependency, zero-API-key, blazing-fast (< 3 ms) retrieval combining:
+Dependency-free lexical retrieval combining:
   1. Light stemming + smart normalization (keeps $amounts, percentages, codes)
   2. Everyday layperson synonym / concept expansion ("how much money?" -> revenue)
   3. Field-weighted BM25+ (boosts headings, titles, captions, formulas, table totals)
@@ -9,7 +9,7 @@ Zero-dependency, zero-API-key, blazing-fast (< 3 ms) retrieval combining:
   6. Direct IDF-weighted cosine similarity + 256-dim signed hash vector fallback
   7. Noise cutoff + best-sentence snippet + match highlights + confidence tier
 
-Designed to mirror `viewer/app.js` and `packages/aidf-ts/src/search.ts` identically!
+For optional learned embeddings over the same chunks, see aidf.semantic_search.
 """
 
 from __future__ import annotations
@@ -22,6 +22,12 @@ from typing import Any, Dict, List, Set, Tuple
 
 EMBEDDING_MODEL = "aidf-hybrid-v2-256d"
 EMBEDDING_DIM = 256
+_SOURCE_FIELDS = ("source_page", "source_bbox", "source_method", "ocr_confidence")
+
+
+def source_location(record: Dict[str, Any]) -> Dict[str, Any]:
+    """Keep imported coordinates distinct from the rendered AIDF view."""
+    return {key: record[key] for key in _SOURCE_FIELDS if key in record}
 
 STOPWORDS: Set[str] = {
     "a", "an", "and", "are", "as", "at", "be", "been", "being", "by", "can", "could",
@@ -268,7 +274,7 @@ def build_retrieval_index(semantic: Dict[str, Any], claims: Dict[str, Any]) -> D
             continue
 
         sec_id = node.get("parent_id")
-        if sec_id and sec_id in section_texts:
+        if sec_id and sec_id in section_texts and node.get("trust_zone") != "QUARANTINED":
             section_texts[sec_id].append(display_text)
 
         stems = tokenize(enriched)
@@ -284,6 +290,7 @@ def build_retrieval_index(semantic: Dict[str, Any], claims: Dict[str, Any]) -> D
             "section_id": sec_id if sec_id in node_map else None,
             "page": node["page"],
             "bbox": node["bbox"],
+            **source_location(node),
             "trust_zone": node["trust_zone"],
             "sensitivity": node.get("sensitivity", []),
             "text": display_text[:700],
@@ -482,6 +489,7 @@ def hybrid_search(
             "node_type": ch.get("node_type", "paragraph"),
             "page": ch["page"],
             "bbox": ch["bbox"],
+            **source_location(ch),
             "trust_zone": ch["trust_zone"],
             "sensitivity": ch.get("sensitivity", []),
             "text": ch["text"],

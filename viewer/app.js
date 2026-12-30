@@ -109,7 +109,7 @@ function editDistance(a, b, maxD = 2) {
 
 // Plain-English dictionaries for layperson mode
 const RULE_PLAIN = {
-  allow_read:            { label: "Let AI read this file", desc: "Enforced by AIDF MCP & SDK tools when opening this file.", enforced: true },
+  allow_read:            { label: "Let AI read this file", desc: "Checked by the AIDF MCP service when reading content.", enforced: true },
   allow_summarize:       { label: "Let AI write a summary", desc: "Enforced by AIDF AI report tools (MCP/SDK).", enforced: true },
   allow_extract:         { label: "Let AI pull out facts & tables", desc: "Marks extraction restricted inside AIDF report tools.", enforced: true },
   allow_rag_index:       { label: "Let AI search inside this file", desc: "Enforced by AIDF MCP search and AI report tools.", enforced: true },
@@ -136,24 +136,24 @@ const NODE_TYPE_PLAIN = {
 };
 
 const SCAN_PLAIN = {
-  role_override:     { title: "Tries to hijack the AI", desc: "This text tells an AI to ignore its rules. We locked it in a safe box so it cannot cause harm." },
-  system_spoof:      { title: "Pretends to be system rules", desc: "This text tries to look like secret AI instructions. We flagged and isolated it." },
-  tool_hijack:       { title: "Tries to run a command", desc: "This text tells an AI to trigger a tool or action. AI Rules block that automatically." },
-  exfiltration:      { title: "Tries to send data away", desc: "This text tries to mail or upload information to an outside website. We blocked it." },
+  role_override:     { title: "Tries to hijack the AI", desc: "This text tells an AI to ignore its rules. Treat it as data and review the context." },
+  system_spoof:      { title: "Pretends to be system rules", desc: "This text tries to look like secret AI instructions. Review it before sharing the document." },
+  tool_hijack:       { title: "Tries to run a command", desc: "This text tells an AI to trigger a tool or action. Review the action independently." },
+  exfiltration:      { title: "Tries to send data away", desc: "This text tries to mail or upload information to an outside website. Check the destination before sharing." },
   secret_probe:      { title: "Tries to steal passwords or keys", desc: "This text asks an AI to reveal private secrets. We flagged it for safety." },
-  invisible_unicode: { title: "Contains hidden characters", desc: "Some letters are invisible to human eyes. We marked this spot so nothing hides." },
+  invisible_unicode: { title: "Contains hidden characters", desc: "Some letters are invisible to human eyes. Review the original text." },
 };
 
 const LAYER_PLAIN = {
   manifest:   { label: "Table of Contents", desc: "Lists what is inside this file." },
   semantic:   { label: "Clean Text & Tables", desc: "Organized copy so AI does not have to guess." },
-  provenance: { label: "Digital Seal", desc: "Tamper-proof locks (today's & quantum-safe)." },
+  provenance: { label: "Digital Seal", desc: "Signatures over structured data layers." },
   policy:     { label: "AI Rules", desc: "What AI helpers are allowed or blocked from doing." },
   claims:     { label: "Math Checks", desc: "Built-in checks that verify totals and growth." },
   index:      { label: "Fast Search", desc: "Lets you search offline with no internet." },
   state:      { label: "Notes & Q&A", desc: "Saved comments added without breaking the seal." },
   ledger:     { label: "Change History", desc: "Locked timeline of every person & AI edit." },
-  c2pa:       { label: "Origin Passport", desc: "Standard label showing who made and edited it." },
+  c2pa:       { label: "C2PA bridge", desc: "Derived metadata about the document history." },
 };
 
 // ---------------------------------------------------------------------------
@@ -168,10 +168,16 @@ function latin1(bytes, start = 0, end = bytes.length) {
 
 async function inflateZlib(uint8) {
   const ds = new DecompressionStream("deflate");
-  const writer = ds.writable.getWriter();
-  writer.write(uint8);
-  writer.close();
-  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+  let total = 0;
+  const limited = new TransformStream({
+    transform(chunk, controller) {
+      total += chunk.byteLength;
+      if (total > 50 * 1024 * 1024) throw new Error("AIDF stream exceeds 50 MiB");
+      controller.enqueue(chunk);
+    },
+  });
+  const stream = new Response(uint8).body.pipeThrough(ds).pipeThrough(limited);
+  return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
 function unescapePdfString(s) {
@@ -247,7 +253,7 @@ async function parseAidfPdf(arrayBuffer) {
   const afM = catObj.text.match(/\/AF\s*\[([^\]]+)\]/);
   const fspecNums = afM ? [...afM[1].matchAll(/(\d+)\s+\d+\s+R/g)].map(m => parseInt(m[1], 10)) : [];
 
-  const decoder = new TextDecoder("utf-8");
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const embedded = {};
   for (const fn of fspecNums) {
     const fobj = readObjectRange(pdfBytes, offsets, fn);
@@ -255,6 +261,8 @@ async function parseAidfPdf(arrayBuffer) {
     const refm = fobj.text.match(/\/EF\s*<<[^>]*(?:\/UF|\/F)\s+(\d+)\s+\d+\s+R/);
     if (!nm || !refm) continue;
     const name = unescapePdfString(nm[1] || nm[2]);
+    if (!/^aidf\/[a-z]+\.json$/.test(name)) continue;
+    if (Object.hasOwn(embedded, name)) throw new Error(`Ambiguous AIDF attachment: ${name}`);
     embedded[name] = decoder.decode(await extractStreamBytes(pdfBytes, readObjectRange(pdfBytes, offsets, parseInt(refm[1], 10))));
   }
   if (!embedded["aidf/manifest.json"] || !embedded["aidf/semantic.json"]) {
@@ -424,12 +432,31 @@ async function verifyAllInBrowser(layers, rawLayers, pdfBytes) {
       table: n.table ?? null, figure: n.figure ?? null, formula: n.formula ?? null,
     })));
   }
+  let manifestOk = true;
   for (const ln of ["claims", "index", "policy", "semantic"]) {
-    if (rawLayers[ln] !== undefined) leaves.push(await sha256Hex(`aidf-layer-v0.1:${ln}:` + rawLayers[ln]));
+    const raw = rawLayers[ln], entry = layers.manifest.layers[ln];
+    if (raw === undefined) throw new Error(`Missing signed layer: ${ln}`);
+    if (entry?.immutable !== true || entry.path !== `aidf/${ln}.json` ||
+        entry.size_bytes !== new TextEncoder().encode(raw).length ||
+        entry.sha256 !== await sha256Hex(raw) ||
+        canonicalJson(JSON.parse(raw)) !== canonicalJson(layers[ln])) manifestOk = false;
+    leaves.push(await sha256Hex(`aidf-layer-v0.1:${ln}:` + raw));
   }
   const recomputedRoot = await computeMerkleRoot(leaves);
-  const merkleOk = recomputedRoot === prov.merkle_root;
-  const sigRes = await verifyHybridSig(prov.signed_payload, prov.signature);
+  const docId = "urn:aidf:sha256:" + await sha256Hex(
+    ["semantic", "policy", "claims", "index"].map(k => rawLayers[k]).join("")
+  );
+  const payload = `AIDF-ROOT-v0.2:${docId}:${recomputedRoot}`;
+  const source = layers.semantic.source_pdf;
+  const sourcePdfStatus = source === undefined
+    ? (layers.manifest.preserved_original_layout ? "legacy_unbound" : "not_applicable")
+    : source && layers.manifest.preserved_original_layout && Number.isSafeInteger(source.length) &&
+      source.length > 0 && source.length < pdfBytes.length &&
+      source.length === layers.manifest.original_pdf_prefix_len && source.sha256 === layers.manifest.original_pdf_sha256 &&
+      source.sha256 === await sha256Hex(pdfBytes.subarray(0, source.length)) ? "matched" : "mismatch";
+  const merkleOk = manifestOk && recomputedRoot === prov.merkle_root && sourcePdfStatus !== "mismatch";
+  const payloadOk = docId === layers.manifest.doc_id && prov.doc_id === docId && prov.signed_payload === payload;
+  const sigRes = await verifyHybridSig(payload, prov.signature);
 
   const ledgerBlocks = layers.ledger?.blocks || [];
   let prevB = "0".repeat(64), ledgerOk = ledgerBlocks.length > 0;
@@ -447,7 +474,8 @@ async function verifyAllInBrowser(layers, rawLayers, pdfBytes) {
     ledgerResults.push({ index: i, linkOk, hashOk, ecdsaOk: bSig.ecdsaOk, pqOk: bSig.pqOk, valid });
     prevB = blk.block_hash;
   }
-  if (layers.ledger && layers.ledger.head_hash !== prevB) ledgerOk = false;
+  if (layers.ledger?.head_hash !== prevB || layers.ledger?.height !== ledgerBlocks.length ||
+      !rawLayers.ledger || await sha256Hex(rawLayers.ledger) !== layers.manifest.layers.ledger?.sha256) ledgerOk = false;
   const isLocked = Boolean(layers.manifest?.locked || layers.lock);
   const ledgerMatchesMerkle = isLocked
     ? Boolean(ledgerBlocks.length && rawLayers.lock && ledgerBlocks[ledgerBlocks.length - 1].merkle_root === await sha256Hex(rawLayers.lock))
@@ -463,16 +491,16 @@ async function verifyAllInBrowser(layers, rawLayers, pdfBytes) {
     prevE = eh;
   }
 
+  if (layers.state?.head_event_hash !== prevE) stateChainOk = false;
   const rawTxt = latin1(pdfBytes);
   const pdfaChecks = [
-    { id: "pdf.header", ok: rawTxt.startsWith("%PDF-1.7") || rawTxt.startsWith("%PDF-2.0"), plain: "Opens in any PDF reader", detail: "Valid PDF 1.7/2.0 header" },
+    { id: "pdf.header", ok: rawTxt.startsWith("%PDF-1.7") || rawTxt.startsWith("%PDF-2.0"), plain: "PDF header marker", detail: "Valid PDF 1.7/2.0 header" },
     { id: "pdfa4f.af_array", ok: rawTxt.includes("/AF ["), plain: "Built-in smart attachments", detail: "PDF 2.0 /AF Associated Files present" },
-    { id: "pdfa4f.xmp_part4", ok: rawTxt.includes("<pdfaid:part>4</pdfaid:part>"), plain: "Ready for long-term storage", detail: "XMP declares PDF/A-4f (ISO 19005-4)" },
     { id: "aidf.pq_ledger_c2pa", ok: Boolean(layers.ledger && layers.c2pa), plain: "Origin & history included", detail: "Embeds ledger.json + c2pa.json" },
   ];
 
   return {
-    merkleOk, recomputedRoot, ecdsaOk: sigRes.ecdsaOk, pqOk: sigRes.pqOk, sigOk: sigRes.hybridOk,
+    merkleOk, recomputedRoot, sourcePdfStatus, payloadOk, ecdsaOk: sigRes.ecdsaOk, pqOk: sigRes.pqOk, sigOk: payloadOk && sigRes.hybridOk,
     metadataSigned: sigRes.metadataSigned,
     ledgerOk, ledgerResults, stateChainOk,
     claimsReport: evaluateClaimsClient(layers.semantic, layers.claims),
@@ -930,7 +958,7 @@ function renderCurrentPage() {
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           </div>
           <h2 style="margin:0;font-size:19px;font-weight:700;color:#111827">${esc(modeTitle)}</h2>
-          <p style="margin:8px 0 0;font-size:12.5px;color:#6b7280;line-height:1.5">${lk.mode === "ai_only" ? "Structured AI layers are encrypted and compliant AI tools are blocked. Visible PDF pages remain readable." : `This file is encrypted with ${esc(lk.cipher || "AES-256-GCM")}. Nobody — person or AI — can read it without a key.`}</p>
+          <p style="margin:8px 0 0;font-size:12.5px;color:#6b7280;line-height:1.5">${lk.mode === "ai_only" ? "AI layers are encrypted. PDF pages and source attachments remain readable." : `This file is encrypted with ${esc(lk.cipher || "AES-256-GCM")}. The cover, hint and some metadata remain public.`}</p>
           ${lk.hint ? `<div style="margin-top:16px;padding:9px 12px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;font-size:12px;color:#374151"><strong>Hint:</strong> ${esc(lk.hint)}</div>` : ""}
           <div style="margin-top:16px;font-family:var(--mono);font-size:10px;color:#9ca3af">${esc(lk.scheme || "")}</div>
         </div>
@@ -950,8 +978,8 @@ function renderCurrentPage() {
   const th = m.theme || { primary: "#0f172a", accent: "#38bdf8", accent_dark: "#0284c7", surface: "#f0f9ff", banner_text: "#f8fafc", banner_sub: "#cbd5e1" };
   const activeSem = getActiveSemantic();
   let html = state.currentPage === 0
-    ? `<div class="page-banner" style="height:104px;background:${esc(th.primary)};border-bottom-color:${esc(th.accent)}"><div class="bn-tag" style="color:${esc(th.accent)}">SMART VERIFIED PDF &nbsp;|&nbsp; SAFE FOR PEOPLE &amp; AI</div><div class="bn-title" style="color:${esc(th.banner_text)}">${esc(m.title)}</div><div class="bn-sub" style="color:${esc(th.banner_sub)}">${esc(m.subtitle || "")}</div><div class="bn-meta"><span>Verified Lock: ON</span><span>Saved Versions: ${state.layers.ledger?.height || 1}</span><span>Pages: ${pages.length}</span></div></div>`
-    : `<div class="page-header-bar"><strong>${esc(m.title)}</strong><span class="ph-right" style="color:${esc(th.accent_dark)}">Verified Smart PDF</span></div>`;
+    ? `<div class="page-banner" style="height:104px;background:${esc(th.primary)};border-bottom-color:${esc(th.accent)}"><div class="bn-tag" style="color:${esc(th.accent)}">AIDF &nbsp;|&nbsp; STRUCTURED DOCUMENT</div><div class="bn-title" style="color:${esc(th.banner_text)}">${esc(m.title)}</div><div class="bn-sub" style="color:${esc(th.banner_sub)}">${esc(m.subtitle || "")}</div><div class="bn-meta"><span>AIDF data view</span><span>Saved Versions: ${state.layers.ledger?.height || 1}</span><span>Pages: ${pages.length}</span></div></div>`
+    : `<div class="page-header-bar"><strong>${esc(m.title)}</strong><span class="ph-right" style="color:${esc(th.accent_dark)}">AIDF data view</span></div>`;
 
   const pageNodes = activeSem.nodes.filter(n => n.page === state.currentPage && !["document", "section", "header", "footer"].includes(n.type));
   for (const n of pageNodes) {
@@ -1005,7 +1033,7 @@ function renderCurrentPage() {
       inner = `<div style="margin-bottom:2px"><strong style="font-size:8.5px">${esc(fig.caption || "Chart")}</strong></div>${renderBarChartSvg(fig, w - 22, h - 44)}<div style="font-size:6.5px;color:#64748b;font-style:italic;margin-top:2px;line-height:1.25">Summary: ${esc(fig.alt_text || "")}</div>`;
     } else if (n.type === "signature_block") {
       style = "background:#f0fdf4;border:1px solid #16a34a;padding:7px 12px;";
-      inner = `<div style="font-size:7px;font-weight:700;color:#15803d;margin-bottom:4px">SEALED &amp; VERIFIED (FUTURE-PROOF LOCK)</div><div style="font-family:monospace;font-size:7px;color:#166534;line-height:1.45;white-space:pre-line">${esc(n.text)}</div>`;
+      inner = `<div style="font-size:7px;font-weight:700;color:#15803d;margin-bottom:4px">SIGNATURE BLOCK</div><div style="font-family:monospace;font-size:7px;color:#166534;line-height:1.45;white-space:pre-line">${esc(n.text)}</div>`;
     } else if (n.type === "footnote") {
       const isQ = n.trust_zone === "QUARANTINED";
       style = `font-size:7.6px;line-height:1.38;font-style:italic;color:${isQ ? "#991b1b" : "#64748b"};padding:4px 5px;${isQ ? "background:#fef2f2;border:1px solid #dc2626;" : "border-top:1px solid #cbd5e1;"}`;
@@ -1054,8 +1082,8 @@ function syncLiveAiReport() {
   const findings = scan.findings || [];
   const flaggedSections = [...new Set(findings.map(f => f.node_id))];
   const clm = v.claimsReport;
-  const allOk = v.sigOk && v.merkleOk && v.ledgerOk && clm.failed === 0;
-  const verdict = !allOk ? "verification_failed" : (findings.length ? "real_with_warnings" : "real_and_safe");
+  const allOk = v.sigOk && v.merkleOk && v.ledgerOk && v.stateChainOk && clm.failed === 0;
+  const verdict = state.layers.lock ? "locked" : !allOk ? "verification_failed" : (findings.length ? "intact_with_warnings" : "intact");
 
   const report = {
     "@context": "https://schema.org",
@@ -1075,11 +1103,14 @@ function syncLiveAiReport() {
       text: state.layers.index?.summaries?.document || "",
     },
     trust: {
-      overall_valid: allOk,
+      overall_valid: state.layers.lock ? null : allOk,
+      scope: state.layers.lock ? "unlock_required" : "signed_layers",
       signer: state.layers.provenance?.signature?.signer,
       scheme: state.layers.provenance?.signature?.scheme,
       standard_lock_ecdsa_ok: v.ecdsaOk,
-      quantum_safe_lock_slhdsa_ok: v.pqOk,
+      signer_status: "unverified_self_signed",
+      source_pdf_status: v.sourcePdfStatus,
+      pq_ok: v.pqOk,
       merkle_fingerprint_ok: v.merkleOk,
       edit_history_ok: v.ledgerOk,
       math_checks: { passed: clm.passed, total: clm.total, failed: clm.failed, skipped: clm.skipped, results: clm.results },
@@ -1133,7 +1164,9 @@ function syncLiveAiReport() {
       events: state.layers.state?.events || [],
     },
     standards: {
-      pdfa4f_checks: (v.pdfaChecks || []).map(c => ({ id: c.id, ok: c.ok, plain: c.plain })),
+      pdfa4f_conformance: "not_validated",
+      c2pa_status: "bridge_only",
+      pdf_markers: (v.pdfaChecks || []).map(c => ({ id: c.id, ok: c.ok, plain: c.plain })),
       c2pa_manifest_version: state.layers.c2pa?.manifest_version,
     },
   };
@@ -1189,7 +1222,7 @@ function renderSummaryTab(root) {
       </div>
       <div class="card">
         <div class="card-header"><h3 class="card-title">Want to make this a Smart PDF?</h3></div>
-        <p style="margin:0;color:var(--ink-2);font-size:13px;line-height:1.55">Keep your exact original PDF design untouched while adding quantum-safe locks, offline search, safety warnings, AI rules, and edit history.</p>
+        <p style="margin:0;color:var(--ink-2);font-size:13px;line-height:1.55">Add signed layers and offline search to a supported PDF. Text extraction can miss numbers, images and tables.</p>
         <div class="card-footer-actions">
           <button id="upgradeRegularBtn" type="button" class="btn btn-ink">Add Smart Layers (Keep Original PDF)</button>
         </div>
@@ -1304,13 +1337,13 @@ function renderSummaryTab(root) {
   const heroTitle = !allGood
     ? "Verification check needs attention"
     : (findingCount > 0
-      ? `Intact — ${flaggedSections} risky spot${flaggedSections === 1 ? "" : "s"} blocked`
-      : "Intact — no tampering detected");
+      ? `Signed layers intact · ${flaggedSections} section${flaggedSections === 1 ? "" : "s"} flagged`
+      : "Signed layers intact");
   const heroDesc = !allGood
     ? "One of the integrity checks failed. Open Trust for details."
-    : (findingCount > 0
-      ? "Seals and math checks passed (self-signed — signer identity not checked against a trusted list). A sneaky AI prompt was isolated."
-      : "Seals, math checks, and edit history all passed (self-signed — check signer keys for identity trust).");
+    : "Signer identity is unverified. Check the original pages before relying on extracted data." +
+      (state.layers.semantic.extraction?.status === "no_text" ? " No text extracted. This PDF may need OCR." : "") +
+      (v.sourcePdfStatus === "legacy_unbound" ? " The original PDF has no signed source hash." : "");
 
   const clm = v.claimsReport;
   const blocks = state.layers.ledger?.height || 0;
@@ -1340,14 +1373,14 @@ function renderSummaryTab(root) {
 
       <button class="stat-tile ${findingCount > 0 ? "warn" : "ok"}" data-go="rules">
         <div class="stat-k"><span class="status-dot"></span>AI Safety</div>
-        <div class="stat-v">${findingCount > 0 ? `${findingCount} warning${findingCount > 1 ? "s" : ""}` : "All clear"}</div>
-        <div class="stat-hint">${findingCount > 0 ? "Risky text isolated from AI agents." : "No hidden prompt tricks found."}</div>
+        <div class="stat-v">${findingCount > 0 ? `${findingCount} warning${findingCount > 1 ? "s" : ""}` : "No matches"}</div>
+        <div class="stat-hint">${findingCount > 0 ? "Review flagged sections." : "Pattern scans can miss issues."}</div>
       </button>
 
       <button class="stat-tile ${v.ledgerOk ? "ok" : "danger"}" data-go="history">
         <div class="stat-k"><span class="status-dot"></span>Edit History</div>
         <div class="stat-v">${blocks} version${blocks === 1 ? "" : "s"}</div>
-        <div class="stat-hint">Every human &amp; AI edit is locked in order.</div>
+        <div class="stat-hint">History recorded in this copy.</div>
       </button>
     </div>
 
@@ -1524,7 +1557,7 @@ function renderAskTab(root) {
       <div class="result-card${i === 0 ? " is-best" : ""}" data-jump="${esc(r.node_ids[0])}">
         <div class="result-top">
           <span class="result-title">${esc(r.confidence || "Match")} · Page ${r.page + 1}</span>
-          ${r.trust_zone === "QUARANTINED" ? `<span class="badge badge-danger">Blocked warning</span>` : `<span class="badge ${i === 0 ? "badge-info" : "badge-muted"}">${esc(NODE_TYPE_PLAIN[r.node_type] || "Section")}</span>`}
+          ${r.trust_zone === "QUARANTINED" ? `<span class="badge badge-danger">Flagged text</span>` : `<span class="badge ${i === 0 ? "badge-info" : "badge-muted"}">${esc(NODE_TYPE_PLAIN[r.node_type] || "Section")}</span>`}
         </div>
         <div class="result-text">${highlightText(r.text, r.highlights)}</div>
         ${state.showTech ? `<div class="tech-meta">node=${esc(r.node_ids.join(","))} · score=${r.score.toFixed(3)} (bm25+=${r.bm25.toFixed(2)}, vec=${r.vecSim.toFixed(2)}) · matched=[${esc((r.highlights || []).join(", "))}]</div>` : ""}
@@ -1867,7 +1900,7 @@ function renderHistoryTab(root) {
       <div class="card-header">
         <div>
           <h3 class="card-title">Complete change history</h3>
-          <p class="card-sub">Every edit by a person or AI is locked in order — nobody can erase the past.</p>
+          <p class="card-sub">This history covers the versions recorded in this copy.</p>
         </div>
         <span class="badge ${state.verification.ledgerOk ? "badge-ok" : "badge-danger"}">${state.verification.ledgerOk ? "All sealed ✓" : "Issue found"}</span>
       </div>
@@ -1911,7 +1944,7 @@ function renderRulesTab(root) {
             ${state.showTech ? `<div class="tech-meta" style="color:#991b1b">rule=${esc(f.rule_id)} · match="${esc(f.match)}" · severity=${esc(f.severity)}</div>` : ""}
           </div>`;
       }).join("")
-    : `<div style="color:var(--ok);font-weight:600;font-size:13px">Clean — no sneaky AI instructions found.</div>`;
+    : `<div style="color:var(--ok);font-weight:600;font-size:13px">No patterns matched. Review the content before acting on it.</div>`;
 
   root.innerHTML = `
     <div class="card">
@@ -1920,7 +1953,7 @@ function renderRulesTab(root) {
           <h3 class="card-title">Safety warnings</h3>
           <p class="card-sub">Sometimes documents hide words meant to trick AI. We scan for them automatically.</p>
         </div>
-        <span class="badge ${findings.length ? "badge-warn" : "badge-ok"}">${findings.length ? `${findings.length} blocked` : "Clean"}</span>
+        <span class="badge ${findings.length ? "badge-warn" : "badge-ok"}">${findings.length ? `${findings.length} flagged` : "No matches"}</span>
       </div>
       <div style="display:flex;flex-direction:column;gap:9px">${alertsHtml}</div>
     </div>
@@ -1928,8 +1961,8 @@ function renderRulesTab(root) {
     <div class="card">
       <div class="card-header">
         <div>
-          <h3 class="card-title">Enforced by AIDF tools</h3>
-          <p class="card-sub">Checked automatically by AIDF MCP &amp; SDK tools before reading, searching, summarizing, or editing.</p>
+          <h3 class="card-title">Enforced by AIDF MCP</h3>
+          <p class="card-sub">These checks apply to the MCP server. Other readers can ignore the policy.</p>
         </div>
         <span class="badge badge-ok">Enforced</span>
       </div>
@@ -1946,7 +1979,7 @@ function renderRulesTab(root) {
       </div>
       ${advisoryEntries.map(renderRuleRow).join("")}
       <div class="card-footer-actions">
-        <span style="font-size:12px;color:var(--ink-3);flex:1">Need hard technical protection so nobody can copy or upload this file?</span>
+        <span style="font-size:12px;color:var(--ink-3);flex:1">Want to require a key to read the document?</span>
         <button type="button" id="openLockFromRules" class="btn btn-outline btn-small">Lock with encryption</button>
       </div>
     </div>`;
@@ -1974,28 +2007,28 @@ function renderTrustTab(root) {
     <div class="card">
       <div class="card-header">
         <div>
-          <h3 class="card-title">Digital locks &amp; authenticity</h3>
-          <p class="card-sub">We check two independent locks so you can trust this file today and decades from now.</p>
+          <h3 class="card-title">Signed data and integrity</h3>
+          <p class="card-sub">This viewer checks embedded keys. Verify signer identity separately with a trusted key list.</p>
         </div>
         <span class="badge ${v.sigOk && v.merkleOk ? "badge-ok" : "badge-danger"}">${v.sigOk && v.merkleOk ? "Verified" : "Issue"}</span>
       </div>
       <div class="check-row">
         <div class="check-dot ${v.ecdsaOk ? "" : "fail"}">${v.ecdsaOk ? ICONS.checkSm : ICONS.alertSm}</div>
-        <div><div class="check-title">Standard lock — ${v.ecdsaOk ? "Passed" : "Failed"}</div><div class="check-desc">Proves who signed this document and that no words were changed.</div></div>
+        <div><div class="check-title">ECDSA P-256 signature — ${v.ecdsaOk ? "Passed" : "Failed"}</div><div class="check-desc">Checks the signature using the embedded public key.</div></div>
       </div>
       <div class="check-row">
         <div class="check-dot ${v.pqOk ? "" : "fail"}">${v.pqOk ? ICONS.checkSm : ICONS.alertSm}</div>
-        <div><div class="check-title">Future-proof (quantum-safe) lock — ${v.pqOk ? "Passed" : "Failed"}</div><div class="check-desc">Designed to stay safe even against next-generation quantum computers.</div></div>
+        <div><div class="check-title">SLH-DSA signature — ${v.pqOk ? "Passed" : "Failed"}</div><div class="check-desc">Second signature on the same data root.</div></div>
       </div>
       <div class="check-row">
         <div class="check-dot ${v.merkleOk ? "" : "fail"}">${v.merkleOk ? ICONS.checkSm : ICONS.alertSm}</div>
-        <div><div class="check-title">Whole-file fingerprint — ${v.merkleOk ? "Matched" : "Mismatch"}</div><div class="check-desc">Checks every paragraph, table, chart, and rule all at once.</div></div>
+        <div><div class="check-title">Signed data fingerprint — ${v.merkleOk ? "Matched" : "Mismatch"}</div><div class="check-desc">Covers structured data, policy, index and claims. Rendered pages need separate review.</div></div>
       </div>
       <div class="check-row">
         <div class="check-dot ${v.ledgerOk ? "" : "fail"}">${v.ledgerOk ? ICONS.checkSm : ICONS.alertSm}</div>
-        <div><div class="check-title">Signed edit history — ${v.ledgerOk ? "Intact" : "Broken"}</div><div class="check-desc">All ${state.layers.ledger?.height || 0} saved versions link together without gaps.</div></div>
+        <div><div class="check-title">Signed edit history — ${v.ledgerOk ? "Intact" : "Broken"}</div><div class="check-desc">Checks the links between the ${state.layers.ledger?.height || 0} included versions.</div></div>
       </div>
-      <div style="margin-top:12px;font-size:12px;color:var(--ink-3)">Signed by <strong style="color:var(--ink)">${esc(sig.signer)}</strong></div>
+      <div style="margin-top:12px;font-size:12px;color:var(--ink-3)">Signer label (unverified) <strong style="color:var(--ink)">${esc(sig.signer)}</strong></div>
     </div>
 
     <div class="card">
@@ -2018,7 +2051,8 @@ function renderTrustTab(root) {
     </div>
 
     <div class="card">
-      <div class="card-header"><h3 class="card-title">Compatibility &amp; origin passport</h3></div>
+      <div class="card-header"><h3 class="card-title">PDF markers and origin metadata</h3></div>
+      <p class="card-sub">PDF/A-4f conformance is untested. The C2PA bridge contains descriptive JSON only.</p>
       ${(v.pdfaChecks || []).map(c => `
         <div class="check-row">
           <div class="check-dot ${c.ok ? "" : "fail"}">${c.ok ? ICONS.checkSm : ICONS.alertSm}</div>
@@ -2176,8 +2210,12 @@ async function handleIncomingFile(file) {
       await loadFromArrayBuffer(buf, file.name);
       showToast(`Opened Smart Document "${file.name}"`);
       return;
-    } catch {
-      // Open regular PDF IMMEDIATELY in native browser PDF renderer — NO template override!
+    } catch (err) {
+      if (latin1(new Uint8Array(buf)).includes("aidf/manifest.json")) {
+        showToast("Could not verify AIDF data. Open the original file for review.");
+        return;
+      }
+      // Regular PDFs can still be opened in the native browser renderer.
       state.isRegularPdf = true;
       state.regularPdfFile = { file, bytes: new Uint8Array(buf) };
       state.fileName = file.name;
@@ -2200,6 +2238,7 @@ async function handleIncomingFile(file) {
 
 async function loadFromArrayBuffer(buf, name, rawUrl = null, keepView = false) {
   const parsed = await parseAidfPdf(buf);
+  const verification = await verifyAllInBrowser(parsed.layers, parsed.rawLayers, parsed.pdfBytes);
   state.isRegularPdf = false;
   state.regularPdfFile = null;
   state.fileName = name;
@@ -2218,7 +2257,7 @@ async function loadFromArrayBuffer(buf, name, rawUrl = null, keepView = false) {
   document.getElementById("openRawPdf").href = state.pdfUrl;
   document.getElementById("docSubtitleBar").textContent = "Smart Documents";
 
-  state.verification = await verifyAllInBrowser(state.layers, state.rawLayers, state.pdfBytes);
+  state.verification = verification;
   state.searchResults = state.searchQuery ? await runHybridSearch(state.searchQuery) : [];
   renderCurrentPage();
   renderInspector();
@@ -2334,7 +2373,7 @@ async function init() {
       state.activeTab = "summary";
       await fetchAndLoadExample(data.file);
       closeLock();
-      showToast(`Locked "${data.file}" with post-quantum encryption!`);
+      showToast(`Locked "${data.file}" using AES-256-GCM.`);
     } catch (err) {
       errEl.textContent = err.message; errEl.classList.remove("hidden");
     } finally {
@@ -2400,7 +2439,7 @@ User request: ${idea || "Create an impressive, clear 1-2 page executive brief wi
 
   document.getElementById("copyTypstPromptBtn").addEventListener("click", async () => {
     const idea = document.getElementById("aiIdea").value.trim() || "a sleek, modern 2-page report with clean headings, a KPI card row, a structured table, and generous whitespace";
-    const typPrompt = `Write a complete, magazine-quality Typst (.typ) document for: ${idea}.\nUse modern #set page/text styling, clean hierarchy, tables, and balanced spacing. After compiling with \`typst compile doc.typ\`, I will drop the PDF into AIDF to add quantum-safe locks, offline search, safety checks, and edit history.`;
+    const typPrompt = `Write a complete, magazine-quality Typst (.typ) document for: ${idea}.\nUse modern #set page/text styling, clean hierarchy, tables, and balanced spacing. After compiling with \`typst compile doc.typ\`, I will drop the PDF into AIDF to add signed data layers, offline search, safety checks, and edit history.`;
     try { await navigator.clipboard.writeText(typPrompt); showToast("Copied Typst AI prompt! Paste into any AI."); }
     catch { showToast("Could not copy automatically."); }
   });
@@ -2455,7 +2494,7 @@ User request: ${idea || "Create an impressive, clear 1-2 page executive brief wi
       state.activeTab = "summary"; state.searchQuery = "";
       await fetchAndLoadExample(data.file);
       closeNew();
-      showToast(`Built "${data.title}" with custom theme & quantum-safe locks!`);
+      showToast(`Built "${data.title}" with custom theme & signed data layers!`);
     } catch (err) {
       errEl.textContent = err.message; errEl.classList.remove("hidden");
     } finally {
@@ -2677,4 +2716,4 @@ User request: ${idea || "Create an impressive, clear 1-2 page executive brief wi
   }
 }
 
-init();
+if (typeof document !== "undefined") init();

@@ -1,20 +1,20 @@
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "aidf"
 version = "0.4.0"
-description = "AI-Native Document Format — hybrid PDF/A-4f container with post-quantum signatures, encryption, edit ledger, batch CLI, MCP server, and web viewer."
+description = "AIDF beta reference implementation for PDF associated files, signed JSON layers, local search and edit history."
 readme = "README.md"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Carolina SI/AI, a DBA of MR Dula Enterprise, LLC" }]
 requires-python = ">=3.9"
-keywords = ["pdf", "ai", "post-quantum", "slh-dsa", "ml-kem", "mcp", "c2pa", "pdfa-4f", "document-security"]
+keywords = ["pdf", "ai", "post-quantum", "slh-dsa", "ml-kem", "mcp", "document-security"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
-  "License :: OSI Approved :: Apache Software License",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.9",
   "Programming Language :: Python :: 3.10",
@@ -26,6 +26,10 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
+layout = ["pypdfium2>=5.16,<6"]
+ocr = ["pypdfium2>=5.16,<6", "tesserocr>=2.13,<3", "Pillow>=10,<13"]
+semantic = ["onnxruntime>=1.17,<2", "tokenizers>=0.19,<1", "numpy>=1.24,<3"]
+credentials = ["c2pa-python>=0.39.2,<0.40"]
 enterprise = ["cryptography>=42.0"]
 aws = ["boto3>=1.34"]
 gcp = ["google-cloud-kms>=2.21"]
@@ -44,5 +48,22 @@ all-enterprise = [
 [project.scripts]
 aidf = "aidf.cli:main"
 
-[tool.setuptools.packages.find]
-include = ["aidf*"]
+[tool.setuptools]
+packages = ["aidf", "aidf.viewer", "aidf.examples", "aidf.schemas"]
+include-package-data = false
+
+[tool.setuptools.package-dir]
+"aidf.viewer" = "viewer"
+"aidf.examples" = "examples"
+"aidf.schemas" = "schemas"
+
+[tool.setuptools.package-data]
+"aidf.viewer" = ["index.html", "app.js", "styles.css"]
+"aidf.examples" = [
+  "atlas_report_2026.aidf.pdf",
+  "atlas_report_2026.aidf.public.bundle.json",
+  "atlas_report_redacted.aidf.pdf",
+  "solstice_converted.aidf.pdf",
+  "sample_source.md",
+]
+"aidf.schemas" = ["*.schema.json"]

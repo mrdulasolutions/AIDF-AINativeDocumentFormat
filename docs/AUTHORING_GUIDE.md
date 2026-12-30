@@ -1,6 +1,6 @@
 # Design Anywhere, Seal with AIDF
 
-AIDF does **not** lock you into one editor. Build your PDF visually with whichever tool fits best, then wrap it with AIDF's 9 smart layers (quantum-safe signatures, blockchain edit history, offline search, safety warnings, AI rules, math checks, C2PA, and PDF/A-4f metadata).
+Use the builder when you have structured source data. To preserve an existing design, wrap a supported PDF and review the extracted text, numbers and reading order. AIDF attaches signed JSON, a search index and history. Its C2PA mapping is descriptive, and the writer makes no PDF/A conformance claim.
 
 ## Recommended Paths
 

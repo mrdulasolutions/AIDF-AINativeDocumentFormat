@@ -538,7 +538,7 @@ def build_demo_document() -> Tuple[AIDFContainer, HybridKeyPair]:
 
     container = pack_container(
         title="Atlas Horizon - 2026 Annual Report",
-        subtitle="AIDF v0.2 PQ-Hybrid PDF/A-4f Showcase (ECDSA P-256 + FIPS 205 SLH-DSA + Edit Blockchain + C2PA)",
+        subtitle="AIDF v0.2 example with signed data layers and edit history",
         authors=["Atlas Horizon Corp (DEMO-PQ)", "AIDF Reference Engine"],
         semantic=semantic,
         claims=claims,
@@ -563,7 +563,7 @@ def build_demo_document() -> Tuple[AIDFContainer, HybridKeyPair]:
     container = edit_container_node(
         container,
         node_id="sig_author",
-        updates={"text": "Hybrid Seal: ECDSA-P256-SHA256 + NIST FIPS 205 SLH-DSA-SHA2-128f (SHA-256)\nAll edits chained into aidf/ledger.json with C2PA v2.1 bridge & PDF/A-4f XMP."},
+        updates={"text": "Hybrid Seal: ECDSA-P256-SHA256 + NIST FIPS 205 SLH-DSA-SHA2-128f (SHA-256)\nSigned edits in aidf/ledger.json with derived C2PA bridge metadata."},
         actor_name="Atlas Verification Agent",
         actor_kind="agent",
         actor_model="gemini-3-pro",

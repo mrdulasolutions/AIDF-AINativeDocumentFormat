@@ -3,7 +3,7 @@
   "$id": "https://aidf.dev/schemas/0.3/lock.schema.json",
   "title": "AIDF Post-Quantum Encryption & Access Lock Layer",
   "type": "object",
-  "required": ["aidf_version", "locked", "mode", "cipher", "scheme", "wrapped_keys", "encrypted_layers", "locked_by", "locked_at"],
+  "required": ["aidf_version", "locked", "mode", "cipher", "scheme", "wrapped_keys", "encrypted_layers", "locked_by", "locked_at", "seal_signature"],
   "properties": {
     "aidf_version": { "type": "string" },
     "locked": { "type": "boolean" },
@@ -14,8 +14,40 @@
     "locked_at": { "type": "string", "format": "date-time" },
     "hint": { "type": "string" },
     "kdf": { "type": "object" },
-    "wrapped_keys": { "type": "object" },
+    "wrapped_keys": {
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "managed": {
+          "type": "object",
+          "required": ["version", "doc_id", "context_sha256", "wrapped"],
+          "additionalProperties": false,
+          "properties": {
+            "version": { "const": 1 },
+            "doc_id": { "type": "string", "pattern": "^urn:aidf:sha256:[a-f0-9]{64}$" },
+            "context_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+            "wrapped": {
+              "type": "object",
+              "required": ["provider"],
+              "properties": {
+                "provider": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "seal_version": { "type": "integer" },
     "encrypted_layers": { "type": "object" },
     "seal_signature": { "type": "object" }
+  },
+  "if": { "properties": { "wrapped_keys": { "required": ["managed"] } } },
+  "then": {
+    "required": ["seal_version"],
+    "properties": {
+      "seal_version": { "const": 2 },
+      "locked": { "const": true },
+      "seal_signature": { "required": ["sig_version"], "properties": { "sig_version": { "const": 2 } } }
+    }
   }
 }

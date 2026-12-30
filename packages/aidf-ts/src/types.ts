@@ -9,6 +9,10 @@ export interface LayerEntry {
 }
 
 export interface AIDFManifest {
+  locked?: boolean;
+  preserved_original_layout?: boolean;
+  original_pdf_prefix_len?: number;
+  original_pdf_sha256?: string;
   aidf_version: string;
   doc_id: string;
   title: string;
@@ -114,8 +118,13 @@ export interface AIDFDocument {
   revisions: number;
   rawLayers: Record<string, string>;
   manifest: AIDFManifest;
-  semantic: { aidf_version: string; root_id: string; reading_order: string[]; nodes: SemanticNode[] };
+  semantic: {
+    aidf_version: string; root_id: string; reading_order: string[]; nodes: SemanticNode[];
+    source_pdf?: { length: number; sha256: string };
+    extraction?: { method: string; status: string; text_streams: number };
+  };
   provenance: {
+    doc_id: string;
     merkle_root: string;
     signed_payload: string;
     leaves: Array<{ kind: string; id: string; hash: string; index: number }>;

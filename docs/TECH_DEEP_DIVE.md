@@ -6,18 +6,18 @@ This document holds the engineering details kept out of the main plain-English [
 
 ## 1. Hybrid PDF Container Layout
 
-AIDF builds on **ISO 32000-2 (PDF 2.0)** and **PDF/A-4f** Associated Files (`/AF` + `/Names /EmbeddedFiles`) plus XMP metadata (`pdfaid:part=4`, `pdfaid:conformance=F`, `pdfaid:rev=2020`).
+AIDF uses PDF associated files (`/AF` and `/Names /EmbeddedFiles`) and AIDF XMP metadata. New output omits PDF/A declarations. Historical fixtures can carry them. Use independent file validation for any archival claim.
 
 Embedded layers inside every `.aidf.pdf`:
 
 | Path inside PDF | Role | Immutable? |
 |---|---|---|
-| `aidf/manifest.json` | Title, theme, page boxes, layer hashes, optional `original_pdf_prefix_len` + `original_pdf_sha256` | Signed |
-| `aidf/semantic.json` | Lossless AST (`heading`, `paragraph`, `list_item`, `kpi_row`, `quote`, `divider`, `callout`, `code`, `formula`, `table`, `figure`, `signature_block`, `footnote`) | Signed |
-| `aidf/provenance.json` | Merkle root, inclusion metadata, hybrid `ECDSA-P256` + `SLH-DSA-SHA2-128f` signature | Signed |
+| `aidf/manifest.json` | Title, theme, page boxes, layer hashes and optional source details | Unsigned directory |
+| `aidf/semantic.json` | Structured nodes and optional source PDF binding and extraction status | Signed |
+| `aidf/provenance.json` | Root, inclusion metadata and hybrid signature | Signature covers ID, root and v2 signer fields |
 | `aidf/policy.json` | Capability flags, obligations, and prompt-injection scanner findings | Signed |
 | `aidf/claims.json` | JSON-LD entities + deterministic computable assertions (`sum_equals`, `pct_change`, formulas) | Signed |
-| `aidf/index.json` | Offline retrieval index (`aidf-hybrid-v2-256d`: BM25+ tokens + dense vectors + section summaries) | Signed |
+| `aidf/index.json` | Offline retrieval index (`aidf-hybrid-v2-256d`: BM25 tokens + hashed features + section excerpts) | Signed |
 | `aidf/state.json` | Append-only living notes / Q&A events added via PDF Incremental Updates (`%%EOF`) | Append-only |
 | `aidf/ledger.json` | SHA-256 hash-chained edit history with per-block PQ-hybrid signatures and RFC 6902-style ops | Append-only |
 | `aidf/c2pa.json` | C2PA v2.1 Content Credentials bridge mapping ledger blocks to `c2pa.created` / `edited` / `redacted` | Derived |
@@ -33,7 +33,7 @@ PDF reader supports both classic xref tables and **PDF 1.5+ `/Type /XRef` compre
 
 When importing an existing PDF with `preserve_layout=True` (the default):
 1. `attach_files_non_destructively()` appends AIDF's `/AF` embedded files and XMP via a standard PDF Incremental Update, leaving the source PDF bytes as an exact untouched prefix.
-2. `manifest.json` records `preserved_original_layout: true`, `original_pdf_prefix_len`, and `original_pdf_sha256`.
+2. New wraps sign `semantic.source_pdf.length` and `semantic.source_pdf.sha256`. Verification compares these to the actual prefix and the manifest fields. Older wraps lacking this binding report `legacy_unbound`. Conversion records `extraction.status` as `partial` or `no_text`. Text stream counts and generated page boxes are approximations. The [optional layout backend](LAYOUT.md) records separate source coordinates, extraction method, missing pages and OCR results. Check the original PDF for citations.
 3. On any subsequent edit (`edit_container_node`, `add_container_node`, `delete_container_node`, `edit_policy_capabilities`), `_extract_source_pdf_bytes()` extracts and SHA-256-verifies the exact original PDF prefix and re-attaches the updated Smart Layers via `_rebuild_preserving_origin()` and `_finalize_with_ledger()`.
 4. Custom themes (`midnight`, `espresso`, `emerald`, `crimson`, `slate`, or custom palettes) are preserved identically across edits.
 
@@ -42,7 +42,7 @@ When importing an existing PDF with `preserve_layout=True` (the default):
 ## 3. Cryptography & Locking Stack
 
 ### Dual Hybrid Signatures (`aidf/crypto.py`, `aidf/pq_slhdsa.py`)
-- **Canonicalization**: RFC 8785-compatible JSON normalization (including integer-float parity between Python `46.0` and JS `46`).
+- **Canonicalization**: Deterministic JSON normalization (including integer-float parity between Python `46.0` and JS `46`).
 - **Merkle Tree**: SHA-256 over canonicalized immutable layers and semantic nodes.
 - **Classical**: `ECDSA-P256-SHA256` (IEEE P1363 raw hex + JWK export for browser `SubtleCrypto`).
 - **Post-Quantum**: **NIST FIPS 205 `SLH-DSA-SHA2-128f`** (17,088-byte signature), implemented in pure Python **and** pure TypeScript (`packages/aidf-ts/src/crypto.ts`), cross-verified against OpenSSL 3.5 (Node.js 24).
@@ -65,8 +65,8 @@ When importing an existing PDF with `preserve_layout=True` (the default):
 Index format `aidf-hybrid-v2-256d`:
 - BM25+ lexical scoring with field boosting (headings, labels, formulas, exact matches) and domain synonym expansion.
 - Character n-gram / Damerau-Levenshtein fuzzy typo tolerance.
-- Deterministic 256-dim dense vector projection for cosine similarity.
-- Confidence calibration (`Best match`, `Strong match`, `Related`) and strict zero-hit rejection for irrelevant queries.
+- Deterministic 256-dimensional hash projection for cosine similarity in the default index. Optional [MiniLM retrieval](RETRIEVAL.md) re-encodes eligible chunks in memory without changing the signed index.
+- Heuristic relevance thresholds for ranking and dropping low-scoring matches. These labels do not express calibrated probabilities.
 - Dynamic Ask suggestion chips (`getDocumentSuggestions()` in `viewer/app.js`) built from the open document's own explicit `suggested_questions`, non-duplicate headings, plain-text formulas/tables, and safety warnings (only when flagged findings exist).
 
 ---
@@ -83,7 +83,7 @@ Index format `aidf-hybrid-v2-256d`:
 ## 6. Local Web Viewer Security (`aidf/cli.py`, `viewer/`)
 
 - Binds strictly to `127.0.0.1` (default port `8765`).
-- `GET` and `POST` requests validate `Host` (IPv4, `localhost`, IPv6 `[::1]` via `urlparse`); `POST` also validates `Origin` (blocking cross-site drive-by CSRF).
+- `GET` and `POST` requests check `Host` and the hostname of a supplied `Origin` against local names. This does not authenticate users or other local processes.
 - `GET /api/blueprint` rejects locked containers (`403`); `POST /api/reveal` is restricted to `DOCS_DIR` and `EXAMPLES_DIR`.
 - Verification checks `manifest.layers.ledger.sha256`, ledger head `merkle_root` binding, `claims["failed"] == 0`, lock envelope `seal_version: 2`, and `check_visual_semantic_consistency()` (`aidf/visual_diff.py`).
 - Enforces `MAX_REQUEST_BYTES = 100 MB` (`413`), validates `Content-Length` (`400`), and requires JSON object bodies.

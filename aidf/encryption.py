@@ -1,20 +1,4 @@
-"""Post-quantum hybrid encryption & access locking for AIDF v0.3.
-
-Security stack:
-  - Content encryption: **AES-256-GCM** (authenticated encryption, 128-bit PQ security vs Grover)
-  - Passphrase KEK:     **PBKDF2-HMAC-SHA256** (200,000 iterations) — natively decryptable
-                        inside EVERY browser via WebCrypto `SubtleCrypto` with zero server calls!
-  - PQ public-key KEM:  **NIST FIPS 203 ML-KEM-768** (via Node.js 24 / OpenSSL 3.5 native crypto)
-                        — true post-quantum key encapsulation alongside optional passphrase!
-
-Three real lock modes:
-  - `human_and_ai`: Encrypts semantic, claims, index, state, c2pa AND replaces visual PDF pages
-                    with a locked cover page (zero plaintext leaked anywhere in the PDF!).
-  - `ai_only`:      Keeps visual PDF pages readable for humans; encrypts AI-readable layers
-                    (semantic, claims, index, state) and sets all AI capabilities to `false`.
-  - `human_only`:   Replaces visual PDF pages with a locked cover screen while encrypting the
-                    full semantic layers under the shared lock key for authorized AI workflows.
-"""
+"""AIDF lock envelopes with local recovery methods and optional managed content keys."""
 
 from __future__ import annotations
 
@@ -24,9 +8,15 @@ import json
 import os
 import subprocess
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
-from .crypto import HybridKeyPair, generate_hybrid_keypair, hybrid_sign_bytes, sha256_hex
+from .crypto import (
+    HybridKeyPair, canonical_json, generate_hybrid_keypair, hybrid_sign_bytes,
+    load_trusted_keys, match_trusted_signer, sha256_hex,
+)
+
+if TYPE_CHECKING:
+    from .key_providers import KeyWrapper
 
 LOCK_SCHEME_PASSPHRASE = "pbkdf2-sha256-200k+aes-256-gcm"
 LOCK_SCHEME_PQ_HYBRID = "ml-kem-768+pbkdf2-sha256-200k+aes-256-gcm"
@@ -185,6 +175,49 @@ def _envelope_seal_digest(envelope: Dict[str, Any]) -> str:
     }, sort_keys=True).encode("utf-8"))
 
 
+def _provider_aad(
+    wrapper: KeyWrapper, context: Optional[str], doc_id: Optional[str], mode: str,
+) -> str:
+    """Bind the operator's context and public key identity to this document and lock mode."""
+    if not isinstance(context, str) or not context.strip() or not doc_id:
+        raise ValueError("Managed locks require an operator key context and a document ID.")
+    if mode not in VALID_LOCK_MODES:
+        raise ValueError("Unsupported lock mode.")
+    return sha256_hex(canonical_json({
+        "domain": "aidf-managed-key-v1", "context": context, "doc_id": doc_id, "mode": mode,
+        "provider": wrapper.provider_id, "identity": wrapper.managed_identity(),
+    }))
+
+
+def _unwrap_managed_key(
+    envelope: Dict[str, Any], wrapper: KeyWrapper, context: Optional[str],
+    doc_id: Optional[str], trusted_lock_keys: Any,
+) -> bytes:
+    """Called after seal verification. Select the service entirely from operator inputs."""
+    sig = envelope["seal_signature"]
+    if (envelope.get("seal_version") != 2 or sig.get("sig_version") != 2
+            or envelope.get("locked") is not True or envelope.get("cipher") != "AES-256-GCM"):
+        raise ValueError("Managed keys require a version 2 sealed AES-256-GCM lock.")
+    if match_trusted_signer(sig, load_trusted_keys(trusted_lock_keys)) is None:
+        raise PermissionError("Lock signer is absent from the operator's trusted lock keys.")
+    entry = envelope["wrapped_keys"].get("managed")
+    if not isinstance(entry, dict) or entry.get("version") != 1:
+        raise ValueError("Missing or unsupported managed key entry.")
+    wrapped = entry.get("wrapped")
+    wrapper.check_identity(wrapped)
+    aad = _provider_aad(wrapper, context, doc_id, envelope["mode"])
+    if entry.get("context_sha256") != aad or entry.get("doc_id") != doc_id:
+        raise ValueError("Managed key context does not match this document.")
+    try:
+        cek = wrapper.unwrap_cek(wrapped, context={"aad": aad})
+    except Exception:
+        # Provider SDK error details can include credentials or request fields.
+        raise RuntimeError("Managed key unwrap failed. Check provider access and key status.") from None
+    if not isinstance(cek, bytes) or len(cek) != 32:
+        raise ValueError("Expected a 32-byte content key from the provider.")
+    return cek
+
+
 def build_lock_envelope(
     layers_to_encrypt: Dict[str, bytes],
     mode: str,
@@ -195,12 +228,22 @@ def build_lock_envelope(
     recipient_mlkem_spki_b64: Optional[str] = None,
     passkey_prf: Optional[Dict[str, Any]] = None,
     keypair: Optional[HybridKeyPair] = None,
+    *,
+    key_wrapper: Optional[KeyWrapper] = None,
+    key_context: Optional[str] = None,
+    document_id: Optional[str] = None,
 ) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
-    """Encrypt selected AIDF layers under AES-256-GCM + PBKDF2 / ML-KEM-768 / WebAuthn Passkey (PRF)."""
+    """Encrypt selected layers and seal every configured recovery method."""
     if mode not in VALID_LOCK_MODES:
         raise ValueError(f"Invalid lock mode '{mode}'. Choose one of {VALID_LOCK_MODES}")
-    if not passphrase and not create_mlkem_key and not recipient_mlkem_spki_b64 and not passkey_prf:
-        raise ValueError("Provide a passphrase, ML-KEM-768 recovery key, or Passkey/YubiKey.")
+    if key_wrapper is None and key_context is not None:
+        raise ValueError("A key context requires a managed key provider.")
+    if key_wrapper is not None and not isinstance(keypair, HybridKeyPair):
+        raise ValueError("Managed locks require an explicit hybrid signing key.")
+    if passkey_prf is not None and not all(passkey_prf.get(k) for k in ("kek_b64", "credential_id_b64", "prf_salt_b64")):
+        raise ValueError("Incomplete Passkey PRF configuration.")
+    if key_wrapper is None and not (passphrase or create_mlkem_key or recipient_mlkem_spki_b64 or passkey_prf):
+        raise ValueError("Provide a passphrase, ML-KEM-768 recovery key, passkey or managed key provider.")
 
     ts = _utc_now()
     cek = os.urandom(32)
@@ -257,6 +300,18 @@ def build_lock_envelope(
         envelope["wrapped_keys"]["ml_kem_768"] = _mlkem768_wrap_cek(cek, recipient_mlkem_spki_b64, aad=mlkem_aad)
         methods.insert(0, "ml-kem-768")
 
+    if key_wrapper is not None:
+        aad = _provider_aad(key_wrapper, key_context, document_id, mode)
+        try:
+            wrapped = key_wrapper.wrap_cek(cek, context={"aad": aad})
+        except Exception:
+            raise RuntimeError("Managed key wrap failed. Check provider access and key status.") from None
+        key_wrapper.check_identity(wrapped)
+        envelope["wrapped_keys"]["managed"] = {
+            "version": 1, "doc_id": document_id, "context_sha256": aad, "wrapped": wrapped,
+        }
+        methods.append(key_wrapper.provider_id)
+
     envelope["scheme"] = "+".join(methods + ["aes-256-gcm"])
 
     for lname, raw in layers_to_encrypt.items():
@@ -296,16 +351,27 @@ def unlock_envelope(
     passphrase: Optional[str] = None,
     mlkem_private_pkcs8_b64: Optional[str] = None,
     passkey_kek_b64: Optional[str] = None,
+    *,
+    key_wrapper: Optional[KeyWrapper] = None,
+    key_context: Optional[str] = None,
+    document_id: Optional[str] = None,
+    trusted_lock_keys: Any = None,
 ) -> Dict[str, bytes]:
     """Verify envelope seal, then decrypt all locked AIDF layers."""
-    if envelope.get("seal_signature") and not verify_lock_seal(envelope):
+    if not verify_lock_seal(envelope):
         raise ValueError("Lock envelope seal signature failed — file or lock metadata was tampered with.")
 
     mode = envelope["mode"]
     wk = envelope.get("wrapped_keys", {})
     cek: Optional[bytes] = None
 
-    if passkey_kek_b64 and "passkey_prf" in wk:
+    if key_wrapper is None and (key_context is not None or trusted_lock_keys is not None):
+        raise ValueError("Operator key context and lock trust require a managed provider.")
+    if key_wrapper is not None:
+        if any(k is not None for k in (passphrase, mlkem_private_pkcs8_b64, passkey_kek_b64)):
+            raise ValueError("Select either the managed key or an offline recovery method.")
+        cek = _unwrap_managed_key(envelope, key_wrapper, key_context, document_id, trusted_lock_keys)
+    elif passkey_kek_b64 and "passkey_prf" in wk:
         try:
             pk_kek = base64.b64decode(passkey_kek_b64)
             cek = _aes256_gcm_decrypt(pk_kek, wk["passkey_prf"], aad=f"aidf-lock:{mode}:passkey".encode("utf-8"))
@@ -326,7 +392,7 @@ def unlock_envelope(
         except Exception as exc:
             raise ValueError("Wrong passphrase — could not unlock this document.") from exc
     else:
-        raise ValueError("Provide the correct passphrase or ML-KEM-768 private key to unlock.")
+        raise ValueError("Provide a configured unlock method or a managed key provider.")
 
     decrypted: Dict[str, bytes] = {}
     for lname, env in envelope.get("encrypted_layers", {}).items():

@@ -1,4 +1,4 @@
-"""AIDF v0.2 container engine: PQ-hybrid crypto, blockchain edit ledger, C2PA, PDF/A-4f."""
+"""AIDF v0.2 PDF container, signed layers and edit ledger."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from .crypto import (
     sha256_hex,
     verify_merkle_proof,
 )
-from .embeddings import build_retrieval_index, hybrid_search
+from .embeddings import _node_search_text, build_retrieval_index, hybrid_search
 from .ledger import (
     append_edit_block,
     apply_ops_reverse,
@@ -80,8 +80,7 @@ def _ensure_hybrid_keypair(keypair: Optional[Union[HybridKeyPair, KeyPair]], lab
     if isinstance(keypair, HybridKeyPair):
         return keypair
     if isinstance(keypair, KeyPair):
-        # Derive deterministic paired PQ key so callers passing legacy KeyPair still get PQ protection
-        return generate_hybrid_keypair(seed=f"upgrade:{keypair.public_x}".encode("utf-8"), label=keypair.label)
+        raise ValueError("Signing requires a HybridKeyPair. Generate and persist one with aidf keygen.")
     from .crypto import load_default_signing_keypair
     configured = load_default_signing_keypair(label=label)
     if configured is not None:
@@ -100,7 +99,8 @@ def scan_prompt_injection(semantic: Dict[str, Any]) -> Dict[str, Any]:
     for node in semantic.get("nodes", []):
         if node.get("redacted"):
             continue
-        haystack = node.get("text", "")
+        # Include fields used for search, such as table cells and figure captions.
+        _, haystack = _node_search_text(node)
         if not haystack:
             continue
         for rule_id, pattern, weight, severity in _INJECTION_PATTERNS:
@@ -412,7 +412,7 @@ def _create_initial_state(doc_id: str, author: str, created_at: str) -> Dict[str
 
 
 # ---------------------------------------------------------------------------
-# Visual PDF Renderer (guarantees exact bbox bijection!)
+# PDF renderer for the structured view
 # ---------------------------------------------------------------------------
 
 def render_semantic_pdf_pages(
@@ -445,7 +445,7 @@ def render_semantic_pdf_pages(
     banner_h = 104.0
     current_page.rect(0, height - banner_h, width, banner_h, fill=t_primary)
     current_page.rect(0, height - banner_h, width, 4, fill=t_accent)
-    current_page.text(margin_x, height - 30, "AIDF v0.2  |  PQ-HYBRID AI-NATIVE PDF/A-4f CONTAINER", font="F2", size=7.5, color=t_accent)
+    current_page.text(margin_x, height - 30, "AIDF v0.2  |  PDF WITH SIGNED DATA LAYERS", font="F2", size=7.5, color=t_accent)
     current_page.text(margin_x, height - 58, title[:64], font="F2", size=19.0, color=t_banner_text)
     if subtitle:
         current_page.text(margin_x, height - 78, subtitle[:95], font="F1", size=9.2, color=t_banner_sub)
@@ -784,11 +784,16 @@ def pack_container(
     source_pdf_bytes: Optional[bytes] = None,
     created_at: Optional[str] = None,
 ) -> AIDFContainer:
-    """Build, scan, index, PQ-hybrid sign, attach blockchain ledger & C2PA, and pack PDF/A-4f."""
+    """Create an AIDF PDF with signed data layers, ledger and derived bridge metadata."""
     ts = created_at or _utc_now()
     kp = _ensure_hybrid_keypair(keypair)
     authors_list = authors or [kp.label]
     sem = copy.deepcopy(semantic)
+    # Keep the source binding inside a signed layer. The manifest alone is unsigned.
+    if source_pdf_bytes is not None:
+        sem["source_pdf"] = {"length": len(source_pdf_bytes), "sha256": sha256_hex(source_pdf_bytes)}
+    else:
+        sem.pop("source_pdf", None)
 
     sec_scan = scan_prompt_injection(sem)
     pol = default_policy(
@@ -805,7 +810,7 @@ def pack_container(
 
     badges = {
         "Crypto": "ECDSA+SLH-DSA",
-        "Profile": "PDF/A-4f",
+        "Profile": "PDF + AIDF",
         "Security": sec_scan["disposition"].upper(),
     }
     pages = render_semantic_pdf_pages(title=title, subtitle=subtitle, semantic=sem, meta_badges=badges, theme=theme)
@@ -908,7 +913,7 @@ def pack_container(
 
     embedded = [
         EmbeddedFile("aidf/manifest.json", manifest_bytes, relationship="Data", description="AIDF container manifest", mod_date=ts),
-        EmbeddedFile("aidf/semantic.json", sem_bytes, relationship="Data", description="AIDF lossless semantic AST", mod_date=ts),
+        EmbeddedFile("aidf/semantic.json", sem_bytes, relationship="Data", description="AIDF structured document data", mod_date=ts),
         EmbeddedFile("aidf/provenance.json", prov_bytes, relationship="Supplement", description="AIDF Merkle tree & PQ-hybrid signature", mod_date=ts),
         EmbeddedFile("aidf/policy.json", pol_bytes, relationship="Supplement", description="AIDF agent permissions & security scan", mod_date=ts),
         EmbeddedFile("aidf/claims.json", clm_bytes, relationship="Data", description="AIDF JSON-LD entities & computable assertions", mod_date=ts),
@@ -927,25 +932,14 @@ def pack_container(
         pq_scheme=HYBRID_SCHEME,
         ledger_height=ledger["height"],
     )
-    if source_pdf_bytes:
+    if source_pdf_bytes is not None:
         from .pdf_engine import attach_files_non_destructively
-        try:
-            manifest["preserved_original_layout"] = True
-            manifest["original_pdf_prefix_len"] = len(source_pdf_bytes)
-            manifest["original_pdf_sha256"] = sha256_hex(source_pdf_bytes)
-            manifest_bytes = _json_bytes(manifest)
-            embedded[0] = EmbeddedFile("aidf/manifest.json", manifest_bytes, relationship="Data", description="AIDF container manifest", mod_date=ts)
-            pdf_bytes = attach_files_non_destructively(source_pdf_bytes, embedded, xmp_metadata=xmp_bytes)
-        except Exception:
-            manifest["preserved_original_layout"] = False
-            manifest.pop("original_pdf_prefix_len", None)
-            manifest.pop("original_pdf_sha256", None)
-            manifest_bytes = _json_bytes(manifest)
-            embedded[0] = EmbeddedFile("aidf/manifest.json", manifest_bytes, relationship="Data", description="AIDF container manifest", mod_date=ts)
-            pdf_bytes = write_hybrid_pdf(
-                pages=pages, embedded_files=embedded, title=title,
-                author=", ".join(authors_list), xmp_metadata=xmp_bytes, created_at=ts,
-            )
+        manifest["preserved_original_layout"] = True
+        manifest["original_pdf_prefix_len"] = sem["source_pdf"]["length"]
+        manifest["original_pdf_sha256"] = sem["source_pdf"]["sha256"]
+        manifest_bytes = _json_bytes(manifest)
+        embedded[0] = EmbeddedFile("aidf/manifest.json", manifest_bytes, relationship="Data", description="AIDF container manifest", mod_date=ts)
+        pdf_bytes = attach_files_non_destructively(source_pdf_bytes, embedded, xmp_metadata=xmp_bytes)
     else:
         pdf_bytes = write_hybrid_pdf(
             pages=pages, embedded_files=embedded, title=title,
@@ -1021,14 +1015,42 @@ def load_container(source: Union[str, Path, bytes]) -> AIDFContainer:
     )
 
 
+def _source_pdf_status(container: AIDFContainer) -> str:
+    source = container.semantic.get("source_pdf")
+    wrapped = container.manifest.get("preserved_original_layout")
+    if "source_pdf" not in container.semantic:
+        return "legacy_unbound" if wrapped else "not_applicable"
+    if not wrapped or not isinstance(source, dict):
+        return "mismatch"
+    length = source.get("length")
+    if (type(length) is not int or not 0 < length < len(container.pdf_bytes)
+            or length != container.manifest.get("original_pdf_prefix_len")
+            or source.get("sha256") != container.manifest.get("original_pdf_sha256")
+            or sha256_hex(container.pdf_bytes[:length]) != source.get("sha256")):
+        return "mismatch"
+    return "matched"
+
+
 def verify_container(container: AIDFContainer, trusted_keys: Any = None) -> Dict[str, Any]:
-    checks: Dict[str, Any] = {}
+    """Check the signed data and report independent evidence for trust and review."""
+    is_locked = bool(container.manifest.get("locked") or "lock" in container.raw_layers)
+    checks: Dict[str, Any] = {
+        "file_sha256": sha256_hex(container.pdf_bytes),
+        "locked": is_locked,
+        "scope": "locked_envelope" if is_locked else "signed_layers",
+        "source_pdf_status": "skipped_locked" if is_locked else _source_pdf_status(container),
+        "extraction": container.semantic.get("extraction"),
+    }
 
     layer_mismatches: List[str] = []
-    for lname, meta in container.manifest.get("layers", {}).items():
-        if not meta.get("immutable", False):
-            continue
-        if sha256_hex(container.raw_layers[lname]) != meta["sha256"]:
+    # Enforce the format's required layers independently of the manifest's flags.
+    layers = container.manifest.get("layers", {})
+    for lname in ("semantic", "policy", "claims", "index"):
+        meta = layers.get(lname, {})
+        raw = container.raw_layers[lname]
+        if (meta.get("immutable") is not True or meta.get("path") != LAYER_PATHS[lname][0]
+                or sha256_hex(raw) != meta.get("sha256") or len(raw) != meta.get("size_bytes")
+                or canonical_json(json.loads(raw)) != canonical_json(getattr(container, lname))):
             layer_mismatches.append(lname)
     checks["manifest_hashes_ok"] = len(layer_mismatches) == 0
     checks["layer_mismatches"] = layer_mismatches
@@ -1048,12 +1070,22 @@ def verify_container(container: AIDFContainer, trusted_keys: Any = None) -> Dict
     )
 
     sig = container.provenance["signature"]
-    payload = container.provenance["signed_payload"].encode("utf-8")
-    sig_res = hybrid_verify_signature(payload, sig)
+    doc_id = container.manifest["doc_id"]
+    if is_locked:
+        # Public stubs replace the signed plaintext. Recheck after decryption.
+        expected_root = container.provenance["merkle_root"]
+        checks["doc_id_ok"] = doc_id == container.provenance.get("doc_id")
+    else:
+        expected_root = recomputed_root
+        digest = sha256_hex(b"".join(container.raw_layers[k] for k in ("semantic", "policy", "claims", "index")))
+        checks["doc_id_ok"] = doc_id == container.provenance.get("doc_id") == f"urn:aidf:sha256:{digest}"
+    payload = f"AIDF-ROOT-v0.2:{doc_id}:{expected_root}"
+    checks["payload_ok"] = container.provenance.get("signed_payload") == payload and checks["doc_id_ok"]
+    sig_res = hybrid_verify_signature(payload.encode("utf-8"), sig)
     checks["ecdsa_ok"] = sig_res["ecdsa_ok"]
     checks["pq_ok"] = sig_res["pq_ok"]
-    checks["signature_ok"] = sig_res["hybrid_ok"]
-    checks["metadata_signed"] = bool(sig_res.get("metadata_signed", False))
+    checks["signature_ok"] = sig_res["hybrid_ok"] and checks["payload_ok"]
+    checks["metadata_signed"] = checks["signature_ok"] and bool(sig_res.get("metadata_signed", False))
     checks["signature_scheme"] = sig.get("scheme", sig.get("algorithm"))
     checks["signer"] = sig.get("signer")
     checks["trust_tier"] = sig.get("trust_tier")
@@ -1063,7 +1095,12 @@ def verify_container(container: AIDFContainer, trusted_keys: Any = None) -> Dict
     if trusted_keys is not None:
         tk_list = load_trusted_keys(trusted_keys)
         matched = match_trusted_signer(sig, tk_list)
-        if matched is not None:
+        if is_locked:
+            checks["trusted_signer"] = False
+            checks["trusted_signer_label"] = None
+            checks["signer_status"] = "unlock_required"
+        elif (matched is not None and checks["signature_ok"] and checks["merkle_ok"]
+              and checks["manifest_hashes_ok"] and checks["source_pdf_status"] != "mismatch"):
             checks["trusted_signer"] = True
             checks["trusted_signer_label"] = matched.get("label") or matched.get("signer")
             checks["signer_status"] = "trusted"
@@ -1089,7 +1126,7 @@ def verify_container(container: AIDFContainer, trusted_keys: Any = None) -> Dict
             state_ok = False
             break
         prev = eh
-    if container.state.get("events") and container.state.get("head_event_hash") != prev:
+    if container.state.get("head_event_hash") != prev:
         state_ok = False
     checks["state_chain_ok"] = state_ok
     checks["pdf_revisions"] = container.revisions
@@ -1103,16 +1140,22 @@ def verify_container(container: AIDFContainer, trusted_keys: Any = None) -> Dict
 
     # Bind ledger HEAD merkle_root to provenance merkle_root (prevents swapped-ledger attack!)
     blocks = container.ledger.get("blocks", [])
-    is_locked = bool(container.manifest.get("locked") and "lock" in container.raw_layers)
-    checks["locked"] = is_locked
     if is_locked:
         from .encryption import verify_lock_seal
-        lock_env = json.loads(container.raw_layers["lock"].decode("utf-8"))
-        checks["lock_seal_ok"] = verify_lock_seal(lock_env)
-        expected_head_mr = sha256_hex(container.raw_layers["lock"])
+        raw_lock = container.raw_layers.get("lock", b"")
+        lock_env = json.loads(raw_lock) if raw_lock else {}
+        checks["lock_seal_ok"] = bool(
+            container.manifest.get("locked") is True and raw_lock
+            and lock_env.get("mode") == container.manifest.get("lock_mode")
+            and verify_lock_seal(lock_env)
+        )
+        expected_head_mr = sha256_hex(raw_lock)
         checks["ledger_matches_merkle"] = bool(blocks and blocks[-1].get("merkle_root") == expected_head_mr)
         # Plaintext layers are replaced by encrypted stubs, so merkle check runs after unlock
         merkle_gate = checks["lock_seal_ok"]
+        checks["merkle_ok"] = None
+        checks["merkle_root_actual"] = None
+        checks["sample_proof_ok"] = None
     else:
         checks["lock_seal_ok"] = None
         checks["ledger_matches_merkle"] = bool(blocks and blocks[-1].get("merkle_root") == container.provenance["merkle_root"])
@@ -1127,12 +1170,16 @@ def verify_container(container: AIDFContainer, trusted_keys: Any = None) -> Dict
     from .visual_diff import check_visual_semantic_consistency
     checks["claims"] = evaluate_claims(container.semantic, container.claims)
     checks["security_scan"] = container.policy.get("security_scan", {})
+    # Scan independently of the embedded findings. The scanner can modify trust
+    # zones during authoring, so it must never receive the live signed nodes here.
+    checks["local_scan"] = None if is_locked else scan_prompt_injection(copy.deepcopy(container.semantic))
     checks["visual_semantic_check"] = check_visual_semantic_consistency(
         container.pdf_bytes, container.semantic, locked=is_locked
     )
 
     checks["intact"] = bool(
         checks["manifest_hashes_ok"]
+        and checks["source_pdf_status"] != "mismatch"
         and merkle_gate
         and checks["signature_ok"]
         and checks["state_chain_ok"]
@@ -1143,6 +1190,33 @@ def verify_container(container: AIDFContainer, trusted_keys: Any = None) -> Dict
     )
     # `valid` requires BOTH intact contents AND not failing an explicit trusted_keys check
     checks["valid"] = bool(checks["intact"] and (checks["trusted_signer"] is not False))
+    review = []
+    if not checks["intact"]:
+        review.append("verification_failed")
+    if checks["trusted_signer"] is not True:
+        review.append("signer_not_trusted")
+    if not checks["metadata_signed"]:
+        review.append("unsigned_metadata")
+    if is_locked:
+        review.append("unlock_required")
+    else:
+        if checks["source_pdf_status"] == "legacy_unbound":
+            review.append("source_pdf_unbound")
+        if (checks["extraction"] or {}).get("status") == "no_text":
+            review.append("no_extracted_text")
+        if (checks["extraction"] or {}).get("pages_without_text"):
+            review.append("pages_without_text")
+        if (checks["extraction"] or {}).get("ocr_pages"):
+            review.append("ocr_requires_review")
+        if checks["visual_semantic_check"]["consistent"] is not True:
+            review.append("text_comparison_inconclusive_or_failed")
+        if checks["claims"]["skipped"]:
+            review.append("skipped_claims")
+        if (checks["security_scan"].get("disposition") != "clean"
+                or checks["security_scan"].get("findings") or checks["local_scan"]["findings"]):
+            review.append("scan_requires_review")
+    checks["review_reasons"] = review
+    checks["strict_valid"] = not review
     return checks
 
 
@@ -1156,6 +1230,8 @@ def query_container(container: AIDFContainer, query: str, top_k: int = 5) -> Lis
 
 def _extract_source_pdf_bytes(container: AIDFContainer) -> Optional[bytes]:
     """Extract the exact untouched original PDF prefix from a wrapped AIDF container."""
+    if _source_pdf_status(container) == "mismatch":
+        raise ValueError("Source PDF does not match its signed binding.")
     if not container.manifest.get("preserved_original_layout"):
         return None
     plen = container.manifest.get("original_pdf_prefix_len")
@@ -1163,8 +1239,9 @@ def _extract_source_pdf_bytes(container: AIDFContainer) -> Optional[bytes]:
         prefix = container.pdf_bytes[:plen]
         if prefix.startswith(b"%PDF-"):
             expected = container.manifest.get("original_pdf_sha256")
-            if not expected or sha256_hex(prefix) == expected:
-                return prefix
+            if expected and sha256_hex(prefix) != expected:
+                raise ValueError("Source PDF does not match the manifest.")
+            return prefix
     # Fallback for wrapped PDFs created before prefix length was stored
     aidf_pos = container.pdf_bytes.find(b"aidf/manifest.json")
     if aidf_pos != -1:
@@ -1178,7 +1255,7 @@ def _extract_source_pdf_bytes(container: AIDFContainer) -> Optional[bytes]:
             prefix = container.pdf_bytes[:end]
             if prefix.startswith(b"%PDF-"):
                 return prefix
-    return None
+    raise ValueError("Cannot recover the original PDF for this wrapped document.")
 
 
 def _rebuild_preserving_origin(
@@ -1528,29 +1605,7 @@ def _finalize_with_ledger(rebuilt: AIDFContainer, new_ledger: Dict[str, Any], ts
     source_pdf_bytes = _extract_source_pdf_bytes(rebuilt)
     if source_pdf_bytes:
         from .pdf_engine import attach_files_non_destructively
-        try:
-            manifest["preserved_original_layout"] = True
-            manifest["original_pdf_prefix_len"] = len(source_pdf_bytes)
-            manifest["original_pdf_sha256"] = sha256_hex(source_pdf_bytes)
-            manifest_bytes = _json_bytes(manifest)
-            raw_layers["manifest"] = manifest_bytes
-            embedded[0] = EmbeddedFile(LAYER_PATHS["manifest"][0], manifest_bytes, relationship=LAYER_PATHS["manifest"][1], description="AIDF manifest layer", mod_date=ts)
-            pdf_bytes = attach_files_non_destructively(source_pdf_bytes, embedded, xmp_metadata=xmp_bytes)
-        except Exception:
-            manifest["preserved_original_layout"] = False
-            manifest.pop("original_pdf_prefix_len", None)
-            manifest.pop("original_pdf_sha256", None)
-            manifest_bytes = _json_bytes(manifest)
-            raw_layers["manifest"] = manifest_bytes
-            embedded[0] = EmbeddedFile(LAYER_PATHS["manifest"][0], manifest_bytes, relationship=LAYER_PATHS["manifest"][1], description="AIDF manifest layer", mod_date=ts)
-            pdf_bytes = write_hybrid_pdf(
-                pages=pages,
-                embedded_files=embedded,
-                title=manifest["title"],
-                author=", ".join(manifest.get("authors", [])),
-                xmp_metadata=xmp_bytes,
-                created_at=ts,
-            )
+        pdf_bytes = attach_files_non_destructively(source_pdf_bytes, embedded, xmp_metadata=xmp_bytes)
     else:
         pdf_bytes = write_hybrid_pdf(
             pages=pages,
@@ -1591,6 +1646,7 @@ def append_state_event(
     output_path: Optional[Union[str, Path]] = None,
 ) -> AIDFContainer:
     container = load_container(pdf_path)
+    _require_unlocked(container, "add notes")
     state = copy.deepcopy(container.state)
     events = state.setdefault("events", [])
     prev_event = events[-1] if events else None
@@ -1673,7 +1729,7 @@ def redact_container(
         "timestamp": ts,
     })
 
-    # ZERO-LEAKAGE: scrub ALL historical ledger ops touching redacted nodes, then re-chain & re-sign!
+    # Scrub operations targeting redacted nodes before rebuilding and signing the history.
     kp = _ensure_hybrid_keypair(keypair, label=f"{container.provenance['signature']['signer']} (redacted)")
     from .ledger import GENESIS_PREV_HASH, compute_block_hash
     scrubbed_ledger = copy.deepcopy(container.ledger)
@@ -1723,7 +1779,7 @@ def redact_container(
         actor_name="AIDF Policy Redactor",
         actor_kind="system",
         action="document.redact",
-        reason=f"Zero-leakage redaction of tags: {', '.join(sorted(tag_set))}",
+        reason=f"Redacted nodes with tags {', '.join(sorted(tag_set))}",
         ops=ops,
         keypair=kp,
         timestamp=ts,

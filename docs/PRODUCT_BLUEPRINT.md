@@ -1,90 +1,39 @@
-# AIDF Product Blueprint & Strategic Roadmap
+# AIDF product roadmap
 
-## 1. Executive Summary
+## The job to test
 
-PDF won the last 30 years because it solved one painful problem perfectly: **consistent human visual rendering across operating systems and printers**.
+A publisher wants a person and an agent to use the same report. The person reads the pages. The agent checks the publisher against an independently provisioned public key, verifies the structured layers, and locates the fields supporting an answer. The publisher can distribute one PDF using existing document channels. Readers that discard associated files during export or re-save can break the workflow.
 
-AI agents now consume more business documents than humans do—yet PDF has become the worst possible transport layer for machine intelligence. Enterprises spend billions rebuilding fragile OCR, chunking, table-extraction, grounding, and prompt-injection defenses for *every single PDF* on *every single read*.
+Start with publisher-authored reports. The author can supply the source table, units, arithmetic and citations when generating the pages. Importing a third-party PDF adds a separate extraction and review step. Retain the original copy and record what the reviewer accepted.
 
-**AIDF (AI-Native Document Format)** turns the `.pdf` itself into a **self-describing, cryptographically verifiable, policy-aware, searchable, and living document container**—while remaining 100% backward compatible with every PDF viewer on earth.
+## First pilot
 
----
+Use synthetic orders or a cleared internal report in an isolated library. Give the reviewer and agent separate accounts. The reviewer compares the pages and data, checks signer identity and records the accepted digest. The agent can read approved copies through a [restricted MCP server](PRODUCTION_READINESS.md). Keep financial transactions, changes to permissions and messages to third parties under separate approval.
 
-## 2. Competitive Landscape & Positioning
+Compare the workflow with the team's current process on the same held-out documents. Count field errors, time spent reviewing, citation errors, questions with no answer, unexpected disclosures and changed files. Record results by document type. Track conversion and retrieval errors independently so that a ranking improvement cannot hide an incorrect extraction.
 
-| Approach | Visual Fidelity | Opens Anywhere | Lossless Structure | Provenance / Crypto | Agent Security Policy | Computable Claims | Offline Index | Living State |
-|---|---|---|---|---|---|---|---|---|
-| **Standard PDF / PDF/A** | High | Yes | No | Doc-level only | No | No | No | Annotations only |
-| **Markdown / HTML** | Low | Partial | Medium | No | No | No | No | No |
-| **OCR/Parser APIs** (LlamaParse, Docling, Unstructured) | N/A (pipeline) | N/A | Reconstructed (lossy) | Weak bboxes | No | No | External DB | No |
-| **Factur-X / ZUGFeRD** | High | Yes | Invoice XML only | PDF sig | No | Invoice schema | No | No |
-| **C2PA Content Credentials** | N/A (media) | Partial | No | Strong | Limited | No | No | Manifest chain |
-| **RAG Platforms** (Pinecone, Qdrant, Vertex) | N/A (cloud) | No | Depends on ingest | Chunk refs | App-specific | No | Cloud | App-specific |
-| **AIDF (Hybrid PDF/AF)** | **High** | **Yes** | **Native AST** | **Per-node Merkle + ECDSA** | **First-class** | **Yes (JSON-LD)** | **Built-in** | **Append-only** |
+## Release sequence
 
-### Strategic Wedge: The "Factur-X for Everything"
-Clean-slate formats fail because of the chicken-and-egg distribution problem (*"I can't send a file my recipient can't open"*). By anchoring AIDF inside valid PDF `/AF` Associated Files:
-- **Zero adoption cliff for readers**: Lawyers, executives, and regulators open the exact same `.pdf` in Preview or Acrobat.
-- **10× payoff for AI systems**: Agents detect `aidf/manifest.json` and skip OCR, skip re-chunking, skip hallucinated math, enforce `aidf/policy.json`, and cite exact verified page regions instantly.
+These are targets. See [measured results and remaining work](RELEASE_EVIDENCE.md) for each decision.
 
----
-
-## 3. Target Segments & Value Proposition
-
-1. **Financial Services & Investor Relations**
-   - 10-K/10-Q filings, earnings decks, research memos with **computable assertions** that reconcile table sums and growth percentages automatically.
-2. **Legal, Procurement & Compliance**
-   - Contracts and policy manuals with **clause-level hashes**, **trust zones**, **policy-enforced redaction** (zero embedding leakage!), and **tamper-evident review trails**.
-3. **Scientific Publishing & Engineering Specs**
-   - Papers with **lossless LaTeX/MathML formulas**, structured datasets embedded behind charts, and **citation graphs** directly traversable by research agents.
-4. **Enterprise Knowledge & Operations**
-   - SOPs, vendor assessments, and board packets shipped with a built-in **hybrid retrieval index** so any internal agent can answer accurately offline with zero ETL pipeline.
-
----
-
-## 4. Adoption Flywheel
-
-```text
-Phase 1: Tooling & Wedge        Phase 2: Producers              Phase 3: Ecosystem Standard
-────────────────────────        ──────────────────              ───────────────────────────
-"Convert any existing PDF,  →   Doc generators (Docs, LaTeX, →  Agents, MCP servers, browsers
-Markdown, or report into an     Word, Notion, ERP, BI tools)    & email clients prefer AIDF
-AI-ready PDF with citations     emit AIDF natively at export    ("Verified AIDF" trust badge)
-& injection scanning."          time ("zero-OCR guarantee").    and enforce policy manifests.
-```
-
-### Monetization / Business Model Options (if commercialized)
-- **Open Core Spec**: MIT/Apache-2.0 format spec, JSON Schemas, CLI, Python/TS SDKs, and browser viewer to maximize standard adoption.
-- **Commercial Offerings**:
-  - Enterprise **AIDF Sign & Trust Gateway** (HSM/X.509 signing, DLP redaction policies, audit logging)
-  - High-accuracy **AI Conversion Engine** (legacy scanned PDFs → verified AIDF-Full with human-in-the-loop review)
-  - **MCP & Agent Runtime Enforcement** (enterprise proxy that enforces `aidf/policy.json` across all LLM vendors)
-
----
-
-## 5. Threat Model & Mitigations
-
-| Threat | Vector | AIDF Mitigation |
+| Target | Product decision | Evidence to collect |
 |---|---|---|
-| **Visual–Semantic Mismatch** (spoofing) | Attacker displays "$100" visually while putting "$10,000" in `semantic.json` | Signed Merkle tree + per-node bbox hashes + viewer cross-check + future visual OCR-diff verifier |
-| **Prompt Injection** | Malicious instructions hidden in body text, white-on-white text, or zero-width chars | Default `UNTRUSTED_DATA` trust zones + `allow_tool_trigger: false` + static injection scanner + quarantine disposition |
-| **Redaction Leakage** | Sensitive text blacked out visually but left in embeddings, BM25 terms, or old PDF revisions | Full rebuild on redaction: purge AST + table cells + chunks + vectors + BM25 + re-render visual stream + re-sign |
-| **Key Compromise / Forgery** | Unsigned or self-signed doc claims verified status | Clear trust tiers (`unsigned`, `self-signed-verified`, `ca-verified`); browser verifies raw ECDSA P-256 signature via WebCrypto |
-| **State Log Tampering** | Attacker modifies an old annotation or Q&A turn | Hash-chained append-only event log in `state.json` isolated from immutable author-signed byte range |
+| v0.5 | Can two operators safely exchange a reviewed document? | Cross-reader verification, controlled access, revocation, backups and restore drills |
+| v0.6 | Can reviewers locate and correct imported fields? | [Page geometry and OCR](LAYOUT.md), accuracy on labeled scans, tables and mixed-language documents |
+| v0.7 | Does a learned model improve retrieval enough to justify its cost? | [Local retrieval](RETRIEVAL.md), relevance, rejection of irrelevant questions, memory use and latency |
+| v0.8 | Which providers and formats can the team support? | [Managed content keys](ENTERPRISE.md), provider-specific access logs, outage recovery, independent file validation |
+| v1.0 | Can an operator accept responsibility for this exact build? | External security review and retest, supported reader matrix, monitored rollout and tested rollback |
 
----
+## Boundaries for pilots
 
-## 6. Roadmap
+| Risk | Present control | Remaining decision |
+|---|---|---|
+| Pages and attached values disagree | Signed source prefix for new wraps, text and number comparison, optional source boxes | A reviewer must check important values and page appearance. |
+| Instructions inside a file | Trust labels, pattern warnings and selected MCP policy checks | The host controls tool execution, network access and model use. |
+| Disclosure during redaction | Rebuild and sign a new copy with tagged data removed | Check duplicate values, metadata, old copies and untagged fields before sharing. |
+| Unrecognized signer or later revision | Independent signer list and whole-file approvals | Record the last accepted version outside the file. Stop the reader on revocation. |
+| Provider outage or key loss | Managed content-key wrapping, separate lock signer and application-level recovery tests | Prove recovery and access boundaries for each deployment. |
 
-- **v0.1 ✅** — Formal spec, Draft 2020-12 JSON Schemas, zero-dep Python PDF 2.0 `/AF` engine, Merkle tree, offline BM25 + vector retrieval, computable claims, prompt-injection scanner, policy-driven redaction, converter, demo doc, and web viewer.
-- **v0.2 ✅** — Pure-Python & pure-TS **NIST FIPS 205 `SLH-DSA-SHA2-128f`** hybrid signatures, blockchain-style edit ledger with time-travel checkout, PDF/A-4f XMP validator, C2PA v2.1 bridge, stdio MCP server, and `@aidf/core` TypeScript SDK.
-- **v0.3 ✅** — Post-quantum locking (`AES-256-GCM` + `ML-KEM-768` + WebAuthn Passkey/YubiKey), non-destructive regular PDF wrapping, `sig_version: 2` metadata-bound constant-time signing, trusted-key allowlists, zero-leakage ledger scrubbing, batch CLI & UI (local + Box/Dropbox/Google Drive mounts), persistent keys (`aidf keygen`), and pluggable enterprise KMS/HSM provider layer (`aidf providers`).
-- **v0.4 (This Update) ✅** — PDF 1.5+ compressed cross-reference streams (`/Type /XRef`, PNG predictor unfiltering) & object streams (`/ObjStm`), plus visual-vs-semantic spoofing diff detector (`aidf visual-check`).
-- **v1.0 (Planned)** — Multi-party co-signatures, X.509/DID trust roots, full TTF/ICC embedded PDF/A-4f exporter, headless cloud-storage connectors (Box/Dropbox/Drive APIs), and independent third-party cryptographic audit.
+## Longer-term opportunities
 
----
-
-## 7. Key Open Decisions for v0.2
-1. **Embedding portability**: Keep a small canonical open model vector inside every file vs. support multi-vector slots keyed by model ID?
-2. **Identity layer**: Standardize on X.509 PKI (enterprise friendly), Sigstore/OIDC (developer friendly), or W3C DIDs?
-3. **Visual-semantic attestation**: Should the v0.2 verifier render each page headless and run lightweight hash/OCR consistency checks automatically?
+Once the pilot meets its acceptance criteria, evaluate publisher integrations for contracts, engineering specifications and operating manuals. Hardware-backed signing, multi-party approvals, a conforming archival exporter and direct cloud connectors each need separate implementation and qualification. The current [security model](../SECURITY.md) defines the limits of the beta.

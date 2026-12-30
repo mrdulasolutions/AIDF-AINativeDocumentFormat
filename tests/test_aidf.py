@@ -100,7 +100,9 @@ class TestAIDFv02(unittest.TestCase):
         self.assertTrue(rep["ecdsa_ok"])
         self.assertTrue(rep["pq_ok"])
         self.assertTrue(rep["ledger_ok"])
-        self.assertTrue(rep["pdfa4f"]["ready"])
+        self.assertTrue(rep["pdfa4f"]["markers_ok"])
+        self.assertFalse(rep["pdfa4f"]["ready"])
+        self.assertEqual(rep["pdfa4f"]["conformance"], "not_validated")
         self.assertEqual(rep["claims"]["passed"], 7)
         self.assertEqual(loaded.ledger["height"], 3)
         self.assertEqual(len(loaded.c2pa["assertions"]), 3)
@@ -203,7 +205,8 @@ class TestAIDFv02(unittest.TestCase):
         self.assertTrue(rep["valid"])
         self.assertTrue(rep["pq_ok"])
         self.assertTrue(rep["ledger_ok"])
-        self.assertTrue(rep["pdfa4f"]["ready"])
+        self.assertTrue(rep["pdfa4f"]["markers_ok"])
+        self.assertFalse(rep["pdfa4f"]["declares_pdfa4f"])
 
     def test_builder_sdk_and_regular_pdf_conversion(self) -> None:
         # 1. Fluent Python DocumentBuilder SDK
@@ -353,9 +356,9 @@ class TestAIDFv02(unittest.TestCase):
         rep = build_ai_report(c, query="How much money did we make?")
         for key in ("document", "summary", "trust", "safety", "ai_rules", "history", "notes", "standards", "ask", "markdown_report"):
             self.assertIn(key, rep)
-        self.assertEqual(rep["summary"]["verdict"], "real_with_warnings")
+        self.assertEqual(rep["summary"]["verdict"], "intact_with_warnings")
         self.assertTrue(rep["trust"]["overall_valid"])
-        self.assertTrue(rep["trust"]["quantum_safe_ok"])
+        self.assertTrue(rep["trust"]["pq_ok"])
         self.assertEqual(rep["trust"]["math_checks"]["passed"], 7)
         self.assertGreaterEqual(rep["safety"]["warning_count"], 3)
         self.assertEqual(rep["history"]["height"], 3)
@@ -373,7 +376,7 @@ class TestAIDFv02(unittest.TestCase):
                 "params": {"name": "aidf_full_report", "arguments": {"file": "atlas.aidf.pdf", "query": "Where are our offices?"}},
             })
             t_data = json.loads(t_resp["result"]["content"][0]["text"])
-            self.assertEqual(t_data["summary"]["verdict"], "real_with_warnings")
+            self.assertEqual(t_data["summary"]["verdict"], "intact_with_warnings")
             self.assertGreaterEqual(t_data["ask"]["match_count"], 1)
 
             r_resp = srv.handle_request({
@@ -381,7 +384,7 @@ class TestAIDFv02(unittest.TestCase):
                 "params": {"uri": "aidf://docs/atlas.aidf.pdf/report.md"},
             })
             md = r_resp["result"]["contents"][0]["text"]
-            self.assertIn("Future-proof quantum-safe lock", md)
+            self.assertIn("Signer identity unverified", md)
             self.assertIn("Tries to hijack the AI", md)
 
     def test_typst_conversion_fallback(self) -> None:
@@ -471,6 +474,9 @@ class TestAIDFv02(unittest.TestCase):
         self.assertFalse(ai_locked.policy["capabilities"]["allow_read"])
         self.assertNotIn("Frankfurt", json.dumps(ai_locked.semantic))
         self.assertNotIn("Frankfurt", json.dumps(ai_locked.index))
+        self.assertFalse(ai_locked.pdf_bytes.startswith(c.pdf_bytes))
+        self.assertEqual(ai_locked.revisions, 1)
+        self.assertIn("Frankfurt", "\n".join(extract_text_from_pdf(ai_locked.pdf_bytes)))
         self.assertEqual(unlock_container(ai_locked, passphrase="pw123").manifest["doc_id"], c.manifest["doc_id"])
 
         # 3. human_only lock hides visual pages behind locked cover

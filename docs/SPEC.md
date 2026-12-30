@@ -1,4 +1,6 @@
-# AIDF v0.1 — Formal Format Specification
+# AIDF v0.1 historical format draft
+
+This document records the original design. The current reference writer emits `0.2.0` and uses hybrid signatures. Consult the [implemented format](TECH_DEEP_DIVE.md) and [security model](../SECURITY.md) for current behavior. Exact geometry and lossless recovery from arbitrary imported PDFs remain goals.
 
 | Field | Value |
 |---|---|
@@ -136,7 +138,7 @@ Maintains document memory separate from author-signed immutable layers:
 
 When `redact(tags=[...])` runs:
 1. Every semantic node carrying a matching sensitivity tag is replaced with `[REDACTED:<tag>]` (removing original text, table cell values, and sensitive entity fields).
-2. Matching chunks are removed/re-indexed in `aidf/index.json` so **no redacted data leaks via embeddings or BM25 terms**!
+2. Rebuild `aidf/index.json` after removing matching chunks. Review the resulting index and other layers for duplicate or untagged data.
 3. Matching sensitive entries are scrubbed from `aidf/claims.json` and `aidf/state.json`.
 4. A new visual PDF layer is rendered with blacked-out redaction boxes over redacted regions (never just covering text with a black rectangle!).
 5. A new Merkle root is computed and re-signed, with `provenance.redaction_history` recording the parent document ID, redacted tags, count, and timestamp.

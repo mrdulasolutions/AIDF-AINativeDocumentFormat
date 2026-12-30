@@ -57,7 +57,7 @@
         <span>Lock</span>
       </button>
 
-      <label class="btn btn-ghost" for="fileInput" title="Open any PDF, Typst, Markdown, HTML, or text file">
+      <label class="btn btn-ghost" for="fileInput" title="Open a PDF, Typst, Markdown, HTML, or text file">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
           <polyline points="17 8 12 3 7 8"/>
@@ -280,7 +280,7 @@
 
           <div class="tool-card">
             <strong>Any App with “Save as PDF”</strong>
-            <p>If it can export or print to PDF, it works here. Drop the file in — or tell your AI to wrap it with locks, offline search, safety checks, and history.</p>
+            <p>Drop in a supported PDF to add signed data and offline search. Review extracted text before relying on it.</p>
           </div>
         </div>
 
@@ -336,8 +336,8 @@
           <span>Keep original PDF design untouched (best for Canva / Figma / Docs)</span>
         </label>
         <div class="convert-benefits">
-          <div><span class="check-inline"></span> Opens normally in any PDF reader</div>
-          <div><span class="check-inline"></span> Adds future-proof digital locks &amp; safety checks</div>
+          <div><span class="check-inline"></span> Keeps the pages available to standard PDF readers</div>
+          <div><span class="check-inline"></span> Adds signatures and checks for common prompt patterns</div>
           <div><span class="check-inline"></span> Makes it searchable offline &amp; editable with history</div>
         </div>
         <div id="convertError" class="save-msg err hidden"></div>
@@ -385,7 +385,7 @@
         </div>
         <label class="mini-check" style="color:var(--ink-2);font-weight:500">
           <input type="checkbox" id="lockGenPqKey" checked />
-          <span>Create a quantum-safe recovery key (<code class="mono" style="font-size:11px">ML-KEM-768</code>)</span>
+          <span>Create a recovery key (<code class="mono" style="font-size:11px">ML-KEM-768</code>)</span>
         </label>
         <label class="mini-check" style="color:var(--ink-2);font-weight:500">
           <input type="checkbox" id="lockUsePasskey" />
@@ -420,7 +420,7 @@
           <label class="field-label">Action</label>
           <div class="seg-tabs" id="batchActionGroup">
             <button type="button" class="seg-tab active" data-bact="convert">Convert to Smart PDFs</button>
-            <button type="button" class="seg-tab" data-bact="verify">Verify Locks &amp; Safety</button>
+            <button type="button" class="seg-tab" data-bact="verify">Verify signed data</button>
             <button type="button" class="seg-tab" data-bact="lock">Encrypt &amp; Lock</button>
           </div>
         </div>

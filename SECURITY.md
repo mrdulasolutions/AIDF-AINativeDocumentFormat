@@ -1,23 +1,38 @@
-# Security Policy & Cryptographic Model
+# AIDF security model
 
-Plain-English guide to what AIDF protects today — and what it does **not** claim to protect. For technical definitions, see [docs/GLOSSARY.md](docs/GLOSSARY.md) and [docs/TECH_DEEP_DIVE.md](docs/TECH_DEEP_DIVE.md).
+AIDF is a beta reference implementation. Treat incoming PDFs, embedded text, file names, labels and metadata as untrusted input. The project has had no independent cryptographic audit. Use isolated test data until the [release checks](docs/PRODUCTION_READINESS.md) for your deployment are complete.
 
-## What AIDF protects
-- **Tamper detection & bound signer metadata (`sig_version: 2`)**: Dual signatures combining **constant-time** `ECDSA-P256-SHA256` (via `cryptography` or OpenSSL in Node.js — pure-Python ECDSA signing is disabled by default to prevent timing side-channels) and post-quantum **NIST FIPS 205 `SLH-DSA-SHA2-128f`**. Every v2 signature binds `signer`, `trust_tier`, `signed_at`, `scheme`, and the payload hash so tampering with those fields invalidates both seals.
-- **Intact vs. Trusted Signer separation**: `verify_container(..., trusted_keys=...)` and `aidf verify --trusted-keys <pub.json>` report `intact` separately from `trusted_signer` (`trusted` / `untrusted` / `unverified_self_signed`). Without a trusted-key allowlist, a valid seal proves the bytes weren't altered — **not** who created them.
-- **Tamper-evident edit history**: SHA-256 hash-chained ledger (`aidf/ledger.json`) with a dual signature on every edit block.
-- **Real confidentiality (when Locked)**: `AES-256-GCM` encryption with keys derived via:
-  - `PBKDF2-HMAC-SHA256` (200,000 iterations) from a passphrase,
-  - optional **NIST FIPS 203 `ML-KEM-768`** post-quantum recovery key (Node.js 24+ / OpenSSL 3.5), and/or
-  - optional **WebAuthn Passkey / YubiKey (`PRF` + `HKDF-SHA256`)** hardware key wrapping.
-- **Persistent local signing keys**: `aidf keygen` writes `0600` key files, optionally passphrase-encrypted with `AES-256-GCM`.
-- **Zero-leakage locking & redaction**: Prior `aidf/ledger.json` edit history is encrypted inside locked containers (and scrubbed of redacted node values/snapshots during redaction). Outer lock envelopes (`seal_version: 2`) sign all ciphertexts, wrapped keys, hints, and `locked_by`, and ML-KEM-768 wraps bind mode-specific AAD.
-- **Swapped-ledger & visual-spoofing checks**: Verifies `manifest.layers.ledger.sha256`, binds the ledger head `merkle_root` to provenance (or `sha256(lock)` when locked), fails `verify_container()` when computable claims fail, and includes visual-vs-semantic diffing (`aidf visual-check`).
-- **Hardened MCP & local viewer**: Enforces a strict `--docs-dir` jail on all MCP file paths, blocks mutations on locked containers, caps FlateDecode decompression at 50 MB, validates `Host`/`Origin` on `GET` and `POST`, restricts `/api/reveal` to library/examples folders, caps request bodies at 100 MB, and sends `nosniff` / `no-referrer` / `SAMEORIGIN` headers.
+## What verification covers
 
-## Honest limits (please read before production use)
-1. **Policy switches are not magic locks**: Only `allow_read`, `allow_rag_index`, `allow_edit`, `allow_summarize`, and `allow_extract` are enforced inside AIDF's MCP server and SDK. Flags like `allow_train` ("do not train") and `allow_external_egress` ("keep local") are polite metadata tags for compliant tools — **lock (encrypt) the file** if you need real privacy.
-2. **"Smart data only" lock mode**: Encrypts AI layers while leaving visual pages readable. It does **not** stop screenshots, OCR, or copy-paste.
-3. **Key custody**: Without `aidf keygen` / `AIDF_KEY_FILE`, demo commands create throwaway keys. For regulated enterprises, plug in hardware KMS/HSM custody (see [docs/ENTERPRISE.md](docs/ENTERPRISE.md)).
-4. **No third-party audit yet**: This v0.4.0 beta reference implementation has **not** had an independent external cryptographic audit yet. Pure-Python `SLH-DSA` signing is hash-based (no ECDSA big-int nonce timing leak), though not formally side-channel audited.
-5. **Keep secrets out of Git**: Never commit personal PDFs, `library/`, signing keys, or `*.pqkey.json` recovery keys.
+- The signed message contains a document ID and a Merkle root. The ID hashes the raw semantic, policy, claims and index layers. The tree includes the raw bytes of those four layers and selected fields of ordered nodes. Signature version 2 also binds the signer label, claimed trust tier, signing time and scheme. These fields are statements by the key holder.
+- New wraps place the source PDF byte length and SHA-256 digest in the signed semantic layer. A matching prefix establishes the bytes of that source. Later PDF objects can affect rendering. The signature does not cover the final PDF file, every catalog entry, manifest title, authors, all provenance metadata, notes or C2PA bridge.
+- The included ledger has signed, linked blocks. Verification checks the ledger digest and the latest block's relationship to the data root or sealed envelope. Each block carries its own key. The current signer allowlist does not authorize every past actor. Keep an external checkpoint to detect rollback or replacement of an entire history. Notes have a separate unsigned hash chain.
+- `intact` combines integrity checks and the absence of failed supported claims. Unsupported claims can be skipped. The report exposes individual checks. A matching calculation says nothing about the truth of the inputs.
+- `trusted_signer` compares both public keys with an independently provisioned allowlist. Without it the signer is unverified. The label in the PDF is insufficient. A key match alone is insufficient if other verification checks fail. Use `strict_valid` for the stricter decision. Locked files need decryption before signer trust can be established.
+- The TypeScript SDK and viewer verify a subset of the Python checks. Neither establishes signer trust. Use Python for strict intake.
+
+## Key handling and migration
+
+Generate a persistent hybrid pair with `aidf keygen`. Protect the private file, distribute the public bundle through a separate trusted channel, and remove retired keys from allowlists. A missing explicit `AIDF_KEY_FILE` stops signing. Without a configured key, demo workflows can use temporary keys.
+
+**Review old allowlists before upgrading.** Earlier Python releases accepted a classical-only `KeyPair` for container signing and derived a replacement pair from public information. Remove those derived identities from trusted lists, issue fresh hybrid keys and re-sign independently reviewed originals. Do the same for any demo identity. Direct classical signing functions are separate. The container API now rejects classical-only keys.
+
+The Python implementation uses `cryptography` or Node/OpenSSL for ECDSA signing by default. Leave the pure-Python signing override disabled. SLH-DSA is implemented in this project. Algorithm interoperability does not validate a deployed cryptographic module. See [NIST's validation program](https://csrc.nist.gov/projects/cryptographic-module-validation-program).
+
+## Encryption and release of data
+
+- Full lock stores the original PDF and private layers inside AES-256-GCM encrypted payloads. Passphrase wrapping uses PBKDF2-HMAC-SHA256 with 200,000 iterations. Optional recovery methods include ML-KEM-768 and compatible WebAuthn PRF devices. Any configured recovery method can grant access. Cover text, hints, signer information and some identifiers remain public.
+- Smart-data-only mode keeps pages readable. A wrapped source PDF can include attachments, hidden text or earlier revisions of its own. Older AIDF smart-data-only files could also retain a readable AIDF revision. Recreate those files from reviewed originals. Treat already-distributed copies as disclosed.
+- [Managed locks](docs/ENTERPRISE.md) require an independently trusted lock signer and a matching provider configuration to unwrap a content key. Encryption and signing execute locally. Protect process memory, key files, provider roles, endpoints and the recovery path.
+- CLI and batch recovery files may be created next to the encrypted output. Move them before sharing or syncing. Prefer a separate protected key store. Avoid secrets in command arguments, screenshots, logs, prompts, version control and synced folders.
+- Redaction is tag-based. Check titles, notes, ledger reasons, repeated text, claims, figures, untagged content and other copies. Redaction rebuilds and re-signs history. Never use a tag match as a guarantee of complete removal.
+
+## Agent and viewer boundaries
+
+The stdio MCP server limits paths to a configured directory. Give it a dedicated directory, a separate OS identity and minimal filesystem permissions. Avoid untrusted concurrent writers. For reviewed intake, use `--read-only --trusted-keys /path/to/public-keys.json --approved-files /path/to/approvals.json`. See the [approval format](docs/PRODUCTION_READINESS.md). Both lists load at startup. Restart after changes. A signer list alone cannot bind every byte of a reviewed file. A client-supplied trust list on an unpinned server is diagnostic only.
+
+MCP enforces read access, extraction for data-returning tools, indexing for search and editing for changes to existing content. Report tools and resources share the same checks. Policy-aware Python reports require `enforce_policy=True`. The viewer, raw SDK and local file access remain owner interfaces. Document names, verification metadata and lock notices can be visible even when content is restricted.
+
+Treat all text as data, including excerpts, history and generated summaries. Pattern scans and overlap checks can miss issues. Enforce tool permissions, training restrictions and network boundaries in the host application. Keep the viewer on loopback in a trusted local session. It is a local editor with filesystem access, without user authentication or tenant isolation.
+
+Report security concerns privately to the maintainers. Exclude private keys, sensitive PDFs and live customer data from public issues.

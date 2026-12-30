@@ -1,6 +1,8 @@
 # Connect Your AI to AIDF
 
-You can let almost any AI helper read, search, check, build, and safely edit your AIDF Smart Documents — while following your rules.
+For a reading pilot, start with a dedicated folder and `python3 -m aidf.cli mcp --docs-dir ./reviewed --read-only --trusted-keys trusted.json --approved-files approvals.json`. Obtain the public key list separately and record the digest of each reviewed copy. Keep both files outside the document folder. The default server enables write tools. See [the pilot workflow](PRODUCTION_READINESS.md) before enabling them.
+
+Manual copies and viewer exports can include private data and untrusted instructions. Review them before sharing with a chat service. Policy flags do not follow copied text.
 
 Pick the option that matches the AI app you use.
 
@@ -101,7 +103,7 @@ Restart your AI app (or open a new Grok session) after saving.
 | **Create a brand-new Smart PDF** | *"Build me a clean 2-page project plan as an AIDF Smart PDF with the `emerald` theme."* |
 | **Wrap a regular PDF** | *"Turn `invoice.pdf` into a Smart PDF without changing how its pages look."* |
 | **Edit with tracked history** | *"Update the Q4 note in `report.aidf.pdf` and explain why in History."* |
-| **Lock or unlock** | *"Lock `contract.aidf.pdf` with a passphrase and create a quantum-safe recovery key."* |
+| **Lock or unlock** | *"Lock `contract.aidf.pdf` with a passphrase and create an ML-KEM-768 recovery key."* |
 
 ---
 

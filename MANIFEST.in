@@ -1,0 +1,14 @@
+include .gitignore CHANGELOG.md CONTRIBUTING.md SECURITY.md
+include benchmarks/layout.py benchmarks/retrieval.py benchmarks/retrieval.json
+include tests/check_*.py tests/layout_pdfkit.swift tests/viewer-interop.mjs
+include packages/aidf-ts/package.json packages/aidf-ts/tsconfig.json
+include packages/aidf-ts/package-lock.json
+include packages/aidf-ts/tsconfig.build.json packages/aidf-ts/scripts/pack-license.mjs
+include packages/aidf-ts/test/consumer.mts
+include packages/aidf-ts/src/*.ts packages/aidf-ts/test/*.ts
+include docs/*.md
+include docs/assets/github-social-preview.png
+include docs/evidence/atlas-credentials.json docs/evidence/atlas-verapdf.json
+include docs/evidence/layout.json docs/evidence/retrieval.json
+include .github/workflows/ci.yml .github/workflows/release-checks.yml
+include skills/aidf/SKILL.md examples/atlas_report_2026.aidf.public.jwk.json

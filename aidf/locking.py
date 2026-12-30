@@ -1,4 +1,4 @@
-"""High-level AIDF lock & unlock helpers (zero-leakage PQ-hybrid document locking)."""
+"""High-level AIDF lock and unlock helpers."""
 
 from __future__ import annotations
 
@@ -10,19 +10,22 @@ from .container import (
     AIDF_VERSION,
     AIDFContainer,
     LAYER_PATHS,
+    _extract_source_pdf_bytes,
     _json_bytes,
     _utc_now,
     load_container,
-    pack_container,
+    render_semantic_pdf_pages,
+    verify_container,
 )
-from .crypto import HYBRID_SCHEME, HybridKeyPair, generate_hybrid_keypair, sha256_hex
+from .crypto import HybridKeyPair, generate_hybrid_keypair, load_default_signing_keypair, sha256_hex
 from .encryption import VALID_LOCK_MODES, build_lock_envelope, unlock_envelope
-from .ledger import append_edit_block, create_genesis_ledger
-from .pdf_engine import EmbeddedFile, PageCanvas, build_xmp_metadata, count_pdf_revisions, read_pdf_metadata, write_hybrid_pdf
+from .key_providers import KeyWrapper
+from .ledger import create_genesis_ledger
+from .pdf_engine import EmbeddedFile, PageCanvas, attach_files_non_destructively, build_xmp_metadata, write_hybrid_pdf
 
 
 def _render_locked_cover_page(title: str, mode: str, locked_by: str, hint: str, scheme: str) -> PageCanvas:
-    """Render a crisp, zero-leakage locked cover page replacing plaintext PDF pages."""
+    """Render a public cover in place of the encrypted pages."""
     p = PageCanvas(612.0, 792.0)
     p.rect(0, 0, 612, 792, fill="#F3F4F6")
     # Centered white card
@@ -43,9 +46,8 @@ def _render_locked_cover_page(title: str, mode: str, locked_by: str, hint: str, 
     p.wrapped_text(
         cx + 34,
         cy + ch - 142,
-        "This document's contents are encrypted with post-quantum hybrid cryptography "
-        "(AES-256-GCM + ML-KEM-768 / PBKDF2-HMAC-SHA256). Open it in the AIDF Smart Document Viewer "
-        "and enter the passphrase or quantum-safe recovery key to unlock.",
+        "The original document is encrypted with AES-256-GCM. Use an unlock method "
+        "configured by the owner. Managed keys require the AIDF CLI or Python SDK.",
         cw - 68,
         font="F1",
         size=9.2,
@@ -67,6 +69,7 @@ def get_lock_info(container: AIDFContainer) -> Optional[Dict[str, Any]]:
     if "lock" not in container.raw_layers:
         return None
     env = json.loads(container.raw_layers["lock"].decode("utf-8"))
+    managed = env.get("wrapped_keys", {}).get("managed", {})
     return {
         "locked": bool(env.get("locked", True)),
         "mode": env.get("mode", "human_and_ai"),
@@ -78,6 +81,8 @@ def get_lock_info(container: AIDFContainer) -> Optional[Dict[str, Any]]:
         "has_passphrase": "passphrase" in env.get("wrapped_keys", {}),
         "has_mlkem768": "ml_kem_768" in env.get("wrapped_keys", {}),
         "has_passkey": "passkey_prf" in env.get("wrapped_keys", {}),
+        "has_managed_key": bool(managed),
+        "key_provider": managed.get("wrapped", {}).get("provider"),
         "passkey_label": env.get("wrapped_keys", {}).get("passkey_prf", {}).get("label"),
         "encrypted_layer_names": sorted(env.get("encrypted_layers", {}).keys()),
     }
@@ -93,10 +98,27 @@ def lock_container(
     recipient_mlkem_spki_b64: Optional[str] = None,
     passkey_prf: Optional[Dict[str, Any]] = None,
     keypair: Optional[HybridKeyPair] = None,
+    *,
+    key_wrapper: Optional[KeyWrapper] = None,
+    key_context: Optional[str] = None,
 ) -> Tuple[AIDFContainer, Optional[Dict[str, Any]]]:
-    """Lock a container with real AES-256-GCM + optional ML-KEM-768 / Passkey PRF post-quantum encryption."""
+    """Lock a container with local recovery options or an operator-selected key provider."""
     if mode not in VALID_LOCK_MODES:
         raise ValueError(f"Invalid lock mode '{mode}'. Choose one of {VALID_LOCK_MODES}")
+    if is_container_locked(container):
+        raise PermissionError("Unlock the document before locking it again.")
+    if key_wrapper is not None:
+        if not verify_container(container)["intact"]:
+            raise ValueError("Source document failed verification before managed locking.")
+        if load_container(container.pdf_bytes).raw_layers != container.raw_layers:
+            raise ValueError("Source document layers differ from the PDF being locked.")
+        if keypair is None:
+            keypair = load_default_signing_keypair()
+        if keypair is None:
+            raise ValueError("Managed locking requires a persistent signing key. Set AIDF_KEY_FILE or supply keypair.")
+    source = _extract_source_pdf_bytes(container) if mode == "ai_only" else None
+    if source and b"aidf/manifest.json" in source:
+        raise ValueError("Nested AIDF revisions cannot be kept public. Use full document locking.")
 
     ts = _utc_now()
     kp = keypair or generate_hybrid_keypair(label=locked_by)
@@ -121,10 +143,13 @@ def lock_container(
         recipient_mlkem_spki_b64=recipient_mlkem_spki_b64,
         passkey_prf=passkey_prf,
         keypair=kp,
+        key_wrapper=key_wrapper,
+        key_context=key_context,
+        document_id=container.manifest["doc_id"],
     )
     lock_bytes = _json_bytes(lock_env)
 
-    # Replace readable AST, claims, index, state with zero-leakage stubs!
+    # Replace readable AST, claims, index and state with public stubs.
     stub_msg = (
         "This document is locked for everyone."
         if mode == "human_and_ai"
@@ -163,7 +188,7 @@ def lock_container(
         "security_scan": {"risk_score": 0, "disposition": "clean", "scanner": "aidf-lock-guard-v0.3", "findings": []},
     }
 
-    # ZERO-LEAKAGE: replace plaintext ledger history with a clean single-block lock stub!
+    # Replace plaintext ledger history with a single-block lock stub.
     # The full historical ledger is encrypted inside `encrypted_layers["ledger"]` and `original_pdf`.
     stub_title = container.manifest["title"] if mode == "ai_only" else "Locked Document"
     stub_doc_id = container.manifest["doc_id"] if mode == "ai_only" else f"urn:aidf:locked:{sha256_hex(lock_bytes)[:32]}"
@@ -191,7 +216,15 @@ def lock_container(
     st_b = _json_bytes(stub_state)
     pol_b = _json_bytes(locked_policy)
     led_b = _json_bytes(new_ledger)
-    c2pa_b = _json_bytes({"manifest_version": "c2pa-v2.1-aidf-bridge", "locked": True, "mode": mode, "assertions": [], "signature_info": {"scheme": lock_env["scheme"]}})
+    c2pa_b = _json_bytes({
+        "manifest_version": "c2pa-v2.1-aidf-bridge",
+        "claim_generator": "AIDF Reference Engine",
+        "title": stub_title,
+        "locked": True,
+        "mode": mode,
+        "assertions": [],
+        "signature_info": {"scheme": lock_env["scheme"]},
+    })
 
     manifest = copy.deepcopy(container.manifest)
     manifest["title"] = stub_title
@@ -208,9 +241,16 @@ def lock_container(
         manifest.pop("original_pdf_prefix_len", None)
         manifest.pop("original_pdf_sha256", None)
 
+    public_provenance = {
+        k: container.provenance[k] for k in (
+            "aidf_version", "doc_id", "hash_algorithm", "signature_scheme",
+            "merkle_root", "signed_payload", "signature",
+        )
+    }
+    public_provenance.update(leaves=[], sources=[], redaction_history=[])
     layer_payloads = {
         "semantic": sem_b,
-        "provenance": container.raw_layers["provenance"],
+        "provenance": _json_bytes(public_provenance),
         "policy": pol_b,
         "claims": clm_b,
         "index": idx_b,
@@ -232,8 +272,7 @@ def lock_container(
     manifest["layers"] = manifest_layers
     man_b = _json_bytes(manifest)
 
-    # For `ai_only`, preserve human-readable original PDF pages via non-destructive incremental update!
-    # For `human_and_ai` and `human_only`, replace pages with a ZERO-LEAKAGE locked cover page!
+    # Never append an encrypted revision to a PDF containing plaintext AIDF layers.
     embedded = [
         EmbeddedFile("aidf/manifest.json", man_b, relationship="Data", description="AIDF manifest", mod_date=ts),
         EmbeddedFile("aidf/semantic.json", sem_b, relationship="Data", description="AIDF semantic (locked stub)", mod_date=ts),
@@ -244,7 +283,7 @@ def lock_container(
         EmbeddedFile("aidf/state.json", st_b, relationship="Supplement", description="AIDF state (locked stub)", mod_date=ts),
         EmbeddedFile("aidf/ledger.json", led_b, relationship="Supplement", description="AIDF ledger", mod_date=ts),
         EmbeddedFile("aidf/c2pa.json", c2pa_b, relationship="Supplement", description="AIDF c2pa (locked stub)", mod_date=ts),
-        EmbeddedFile("aidf/lock.json", lock_bytes, relationship="Supplement", description="AIDF PQ encryption lock envelope", mod_date=ts),
+        EmbeddedFile("aidf/lock.json", lock_bytes, relationship="Supplement", description="AIDF encryption lock envelope", mod_date=ts),
     ]
     xmp = build_xmp_metadata(
         title=stub_title,
@@ -257,9 +296,14 @@ def lock_container(
         ledger_height=new_ledger["height"],
     )
 
-    if mode == "ai_only":
-        from .pdf_engine import attach_files_non_destructively
-        pdf_bytes = attach_files_non_destructively(container.pdf_bytes, embedded, xmp_metadata=xmp)
+    if source:
+        pdf_bytes = attach_files_non_destructively(source, embedded, xmp_metadata=xmp)
+    elif mode == "ai_only":
+        pages = render_semantic_pdf_pages(
+            title=stub_title, subtitle=container.manifest.get("subtitle", ""),
+            semantic=copy.deepcopy(container.semantic), theme=manifest.get("theme"),
+        )
+        pdf_bytes = write_hybrid_pdf(pages, embedded, title=stub_title, author=locked_by, xmp_metadata=xmp, created_at=ts)
     else:
         cover = _render_locked_cover_page(
             title="Protected Document" if mode == "human_and_ai" else stub_title,
@@ -281,17 +325,41 @@ def unlock_container(
     passphrase: Optional[str] = None,
     mlkem_private_pkcs8_b64: Optional[str] = None,
     passkey_kek_b64: Optional[str] = None,
+    *,
+    key_wrapper: Optional[KeyWrapper] = None,
+    key_context: Optional[str] = None,
+    trusted_lock_keys: Any = None,
 ) -> AIDFContainer:
     """Decrypt a locked AIDF container and return the exact original unlocked PDF container."""
+    if key_wrapper is None and (key_context is not None or trusted_lock_keys is not None):
+        raise ValueError("Operator key context and lock trust require a managed provider.")
     if "lock" not in container.raw_layers:
+        if container.manifest.get("locked") or key_wrapper is not None:
+            raise ValueError("Missing lock envelope.")
         return container
     lock_env = json.loads(container.raw_layers["lock"].decode("utf-8"))
+    if key_wrapper is not None:
+        lock_bytes = container.raw_layers["lock"]
+        entry = container.manifest["layers"].get("lock", {})
+        if (entry.get("sha256") != sha256_hex(lock_bytes) or entry.get("size_bytes") != len(lock_bytes)
+                or entry.get("path") != "aidf/lock.json" or "original_pdf" not in lock_env["encrypted_layers"]
+                or not verify_container(container)["intact"]):
+            raise ValueError("Locked document failed verification before managed unlocking.")
     decrypted = unlock_envelope(
         lock_env,
         passphrase=passphrase,
         mlkem_private_pkcs8_b64=mlkem_private_pkcs8_b64,
         passkey_kek_b64=passkey_kek_b64,
+        key_wrapper=key_wrapper,
+        key_context=key_context,
+        document_id=container.manifest["doc_id"],
+        trusted_lock_keys=trusted_lock_keys,
     )
     if "original_pdf" not in decrypted:
         raise ValueError("Locked container is missing original_pdf payload.")
-    return load_container(decrypted["original_pdf"])
+    original = load_container(decrypted["original_pdf"])
+    if key_wrapper is not None and (
+        original.manifest["doc_id"] != container.manifest["doc_id"] or not verify_container(original)["intact"]
+    ):
+        raise ValueError("Decrypted document failed internal verification.")
+    return original

@@ -1,6 +1,6 @@
 # Enterprise, Batch Processing & Cloud Storage Guide
 
-How teams and organizations run AIDF across large document folders, synced cloud drives, persistent org keys, and optional hardware/KMS encryption.
+The CLI and Python SDK support operator-configured content-key wrapping. Use a test account and synthetic documents when qualifying a provider. Local simulator tests cannot establish a live service's behavior, hardware custody or compliance status.
 
 ---
 
@@ -18,8 +18,8 @@ aidf batch convert ~/Library/CloudStorage/Box-Box/Inbox -o ~/Documents/AIDF/Smar
 # Verify locks, edit history, and safety warnings across a folder
 aidf batch verify ~/Documents/AIDF/Contracts
 
-# Encrypt an entire folder with passphrase + FIPS 203 ML-KEM-768 recovery keys
-aidf batch lock ~/Documents/AIDF/Contracts -o ~/Documents/AIDF/Locked --pq-key --passphrase "your passphrase"
+# Use a private, unsynced staging area and separate the recovery files before sharing
+aidf batch lock ~/Documents/AIDF/Contracts -o ~/PrivateStaging/Locked --pq-key
 
 # Export a CSV + JSONL compliance report
 aidf batch report ~/Documents/AIDF/Contracts
@@ -40,11 +40,11 @@ By default (if no key is configured), AIDF creates an ephemeral keypair per oper
 
 ```bash
 # Create an encrypted, persistent PQ-hybrid signing key (saved with 0600 permissions)
-aidf keygen --label "Acme Legal Dept" --passphrase "strong org passphrase"
+aidf keygen --label "Acme Legal Dept"
 
 # Point CLI, batch, MCP, and viewer at your key
 export AIDF_KEY_FILE="$HOME/.config/aidf/signing_key.json"
-export AIDF_KEY_PASSPHRASE="strong org passphrase"
+# Inject AIDF_KEY_PASSPHRASE through the signing process's secret manager.
 
 # Or pass explicitly when starting the viewer
 aidf serve --docs-dir ~/Documents/AIDF --key-file ~/.config/aidf/signing_key.json
@@ -56,7 +56,7 @@ A public identity bundle (`*.pub.json`) is saved alongside the encrypted private
 
 ## 3. Pluggable Enterprise Encryption & KMS/HSM Providers
 
-Check what cryptographic backends are ready on your machine:
+The probe detects installed modules and runtime versions. It performs no service authentication, live wrapping, HSM or FIPS validation.
 
 ```bash
 aidf providers
@@ -66,9 +66,9 @@ Install only the optional extras your organization needs:
 
 ```bash
 pip install -e ".[enterprise]"   # Python cryptography (OpenSSL/Rust-backed)
-pip install -e ".[aws]"          # AWS KMS / CloudHSM (boto3)
-pip install -e ".[gcp]"          # Google Cloud KMS / Cloud HSM
-pip install -e ".[azure]"        # Azure Key Vault / Managed HSM
+pip install -e ".[aws]"          # AWS KMS (boto3)
+pip install -e ".[gcp]"          # Google Cloud KMS
+pip install -e ".[azure]"        # Azure Key Vault
 pip install -e ".[vault]"        # HashiCorp Vault Transit engine
 pip install -e ".[oqs]"          # Open Quantum Safe liboqs-python
 pip install -e ".[all-enterprise]"
@@ -84,11 +84,88 @@ In Python, `aidf.key_providers` exposes a uniform envelope-encryption interface 
 
 ---
 
-## 4. Headless Cloud Connectors (Recommended Pattern)
+## 4. Managed document locks
 
-For server-side pipelines (without desktop sync clients), wrap any cloud API (`Box Platform`, `Dropbox Business`, `Google Drive v3`, `Microsoft Graph`, `S3 / Cloudflare R2 / Azure Blob`) around the same 5-step worker:
-1. Pull source file on upload event / webhook.
-2. Call `convert_bytes_to_aidf(..., preserve_layout=True)`.
-3. Apply org policy flags and optional `lock_container(...)` with a KMS/HSM key wrapper.
-4. Sign with your persistent org/HSM key.
-5. Upload `<name>.aidf.pdf` and record the `batch_report.jsonl` audit entry.
+The provider wraps a randomly generated, 32-byte content key. AIDF encrypts the document locally with AES-256-GCM. Plaintext and the content key exist in application memory. Signing still uses a locally configured hybrid key pair. This feature does not provide HSM-backed signing, direct cloud storage access, automatic key rotation or tenant isolation.
+
+Use separate roles for document authors, lock administrators and readers. Provision the lock administrator's public key bundle on the reading machine independently of incoming documents. Give the reader only the provider permissions needed for unwrapping. Keep the provider configuration, trust files and private keys outside incoming folders. Treat the operator configuration as privileged input.
+
+### Example operator configuration
+
+Save the following as an operator-controlled JSON file. Replace the illustrative values with your test provider settings. Every field is a nonempty string. Keep credentials in the provider SDK's normal credential source. The configuration loader rejects unknown fields, including tokens.
+
+```json
+{
+  "provider": "aws-kms",
+  "context": "example-tenant/contracts/v1",
+  "key_id": "arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000000",
+  "region_name": "us-east-1"
+}
+```
+
+Each configuration requires `provider` and `context`. The operator chooses the context for a tenant and purpose. It must match exactly on unlock. Avoid secrets in this value. The public lock records a digest of the context and binding fields, alongside public key identifiers.
+
+| Provider | Other required fields | Optional fields |
+|---|---|---|
+| `aws-kms` | `key_id` using a full key ARN | `region_name`, which must match the ARN |
+| `gcp-kms` | `key_resource_name` using the full CryptoKey path | None |
+| `azure-key-vault` | `key_id` using a versioned HTTPS key URL | None |
+| `hashicorp-vault` | `url` using HTTPS and `key_name` | `mount_point`, default `transit` |
+
+Managed locks use the same identity checks for SDK wrappers supplied directly. The Vault endpoint participates in the context digest. Changing that endpoint requires the same recovery planning as changing a key.
+
+### Lock and unlock
+
+Configure `AIDF_KEY_FILE` and its passphrase on the locking machine. A managed lock requires an explicit or configured hybrid signing pair. These commands perform real provider operations when run with valid SDKs, credentials and a provider configuration.
+
+```bash
+aidf lock reviewed.aidf.pdf -o sealed.aidf.pdf \
+  --key-provider-config /etc/aidf/tenant.json
+
+aidf unlock sealed.aidf.pdf -o recovered.aidf.pdf \
+  --key-provider-config /etc/aidf/tenant.json \
+  --trusted-lock-keys /etc/aidf/lock-admin.pub.json
+
+aidf verify recovered.aidf.pdf --strict --trusted-keys /etc/aidf/authors.json
+```
+
+The lock administrator and the original author can be different signers. Check the original author independently after unlocking. A successful unlock alone does not approve the document for an agent.
+
+The equivalent Python API uses the same operator file.
+
+```python
+from aidf import load_container, lock_container, unlock_container
+from aidf.key_providers import load_key_provider_config
+
+wrapper, context = load_key_provider_config("/etc/aidf/tenant.json")
+locked, _ = lock_container(
+    load_container("reviewed.aidf.pdf"), key_wrapper=wrapper, key_context=context,
+)
+original = unlock_container(
+    locked, key_wrapper=wrapper, key_context=context,
+    trusted_lock_keys="/etc/aidf/lock-admin.pub.json",
+)
+```
+
+The managed key entry is part of the version 2 signed envelope. The high-level unlock path verifies the outer container, checks the lock signer against both pinned public keys and compares provider, key identity and context before asking for the content key. The document never selects a provider client. AWS and Google adapters also send the context digest through the provider's authenticated data field. Azure and Vault rely on the trusted AIDF seal and local identity checks for this binding. Managed unlock is available in the single-document CLI and Python SDK. The viewer, batch and MCP tools do not initiate cloud provider operations.
+
+### Recovery and rotation drill
+
+1. Test with a synthetic file. Record its digest and the operator-controlled profile and signer versions separately.
+2. Create a managed lock. If your organization permits independent offline recovery, explicitly add `--pq-key` at lock time. Move the private recovery file out of the output directory before sharing. Each additional method can independently unlock the file and can bypass a provider revocation.
+3. Confirm the approved profile and lock signer can recover the original bytes. Check that a wrong signer, wrong context or wrong key fails. Simulate an outage. Provider unlock fails without trying other recovery methods. To recover offline, issue a separate unlock with only the configured recovery method.
+4. To rotate the wrapping key, unlock under the original profile and relock under the replacement profile. Use the Python API to avoid a plaintext intermediate file. A new lock uses a fresh content key. Recreate any approved offline recovery route on the new lock.
+5. Verify the replacement file and recovery path before retiring the old key or trust entry. Old copies still need their old recovery routes. Record access decisions and provider audit events outside the PDF.
+
+Run `python3 -m unittest discover -s tests -p test_custody.py -v` for offline regression coverage. Tests use a process-local KMS simulator and synthetic documents. A deployment needs separate live checks of credentials, key versions, access denial, service outages, rotation, audit logs and restoration for every targeted provider.
+
+### Optional AWS adapter integration test
+
+Run this from the repository root. The isolated environment may download test dependencies on the first run. Add `--offline` after `uv run` to require cached packages.
+
+```bash
+uv run --no-project --python 3.12 --with 'moto[kms]==5.2.7' \
+  python -m unittest discover -s tests -p check_kms_emulator.py -v
+```
+
+This test exercises boto3 and the AWS adapter against an in-process Moto emulator. It uses a temporary home directory and dummy credentials, blocks DNS and socket connections, creates two disposable keys, and verifies byte-for-byte recovery before and after rotating the wrapping key. It also confirms the old key is rejected for the new document. No AWS account is required.

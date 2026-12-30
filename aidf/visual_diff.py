@@ -1,9 +1,4 @@
-"""Visual-vs-semantic spoofing detector for AIDF containers.
-
-Detects mismatches between what a human sees on the PDF's visual pages and what
-an AI reads in `aidf/semantic.json` — e.g., visual page displays "$100" while
-`semantic.json` claims "$10,000" (or injects hidden numbers/words).
-"""
+"""Heuristic comparison of PDF text streams and structured data. No page rendering or OCR."""
 
 from __future__ import annotations
 
@@ -45,11 +40,12 @@ def check_visual_semantic_consistency(
     *,
     locked: bool = False,
 ) -> Dict[str, Any]:
-    """Compare PDF visual page text against `semantic.json` AST text and numbers."""
+    """Return an advisory text comparison. None means no comparison was possible."""
     if locked:
         return {
+            "method": "token_and_number_overlap",
             "status": "skipped_locked",
-            "consistent": True,
+            "consistent": None,
             "token_overlap": None,
             "semantic_only_numbers": [],
             "visual_only_numbers": [],
@@ -60,8 +56,9 @@ def check_visual_semantic_consistency(
     visual_text = "\n".join(visual_pages)
     if not visual_text.strip():
         return {
+            "method": "token_and_number_overlap",
             "status": "no_visual_text",
-            "consistent": True,
+            "consistent": None,
             "token_overlap": None,
             "semantic_only_numbers": [],
             "visual_only_numbers": [],
@@ -91,6 +88,16 @@ def check_visual_semantic_consistency(
     # Key spoofing signal: numbers appearing in semantic.json that do NOT exist visually!
     v_nums = _extract_numbers(visual_text)
     s_nums = _extract_numbers(sem_text)
+    if not (s_words or s_nums) or not (v_words or v_nums):
+        return {
+            "method": "token_and_number_overlap",
+            "status": "insufficient_text",
+            "consistent": None,
+            "token_overlap": None,
+            "semantic_only_numbers": [],
+            "visual_only_numbers": [],
+            "note": "Too little comparable text for the overlap heuristic.",
+        }
     sem_only_nums = sorted(s_nums - v_nums)
     vis_only_nums = sorted(v_nums - s_nums)
 
@@ -109,14 +116,15 @@ def check_visual_semantic_consistency(
         consistent = True
 
     return {
+        "method": "token_and_number_overlap",
         "status": status,
         "consistent": consistent,
         "token_overlap": round(overlap, 3),
         "semantic_only_numbers": sem_only_nums[:25],
         "visual_only_numbers": vis_only_nums[:25],
         "note": (
-            "Visual page text and semantic AST align."
+            "No large difference detected in extracted text. Rendered pages were not compared."
             if consistent
-            else "Visual PDF text differs from semantic AST — inspect for edits, stale wrap, or spoofing."
+            else "Extracted text differs from structured data. Review the rendered PDF and its data."
         ),
     }

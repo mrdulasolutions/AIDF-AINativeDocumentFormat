@@ -1,0 +1,74 @@
+name: Pilot and compatibility checks
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  optional-engines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install optional engines and local KMS emulator
+        run: python -m pip install '.[ocr,semantic,credentials,aws]' 'moto[kms]==5.2.7'
+      - name: Provision model files for synthetic tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/minilm/onnx" "$RUNNER_TEMP/tessdata"
+          base=https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+          curl -fsSL --retry 3 "$base/tokenizer.json" -o "$RUNNER_TEMP/minilm/tokenizer.json"
+          curl -fsSL --retry 3 "$base/onnx/model.onnx" -o "$RUNNER_TEMP/minilm/onnx/model.onnx"
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/eng.traineddata -o "$RUNNER_TEMP/tessdata/eng.traineddata"
+          echo "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2  $RUNNER_TEMP/tessdata/eng.traineddata" | sha256sum -c
+          echo "TESSDATA_PREFIX=$RUNNER_TEMP/tessdata" >> "$GITHUB_ENV"
+          echo "AIDF_TEST_SEMANTIC_MODEL=$RUNNER_TEMP/minilm" >> "$GITHUB_ENV"
+      - name: Exercise layout, OCR, MiniLM, C2PA and emulated AWS
+        run: |
+          mkdir evidence
+          python -m benchmarks.layout --ocr > evidence/layout.json
+          python -m benchmarks.retrieval --semantic-model "$AIDF_TEST_SEMANTIC_MODEL" > evidence/retrieval.json
+          python -m unittest discover -s tests -v
+          python -m unittest discover -s tests -p check_kms_emulator.py -v
+          python -m unittest discover -s tests -p check_standards.py -k bridge -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-benchmarks
+          path: evidence/*.json
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Run installed viewer with Chromium and WebKit
+        run: |
+          python -m pip install . playwright
+          python -m playwright install --with-deps chromium webkit
+          python -I tests/check_browser.py -v
+  pdfkit:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Compare source and wrapped pages with PDFKit
+        run: python -m unittest discover -s tests -p check_layout_pdfkit.py -v
