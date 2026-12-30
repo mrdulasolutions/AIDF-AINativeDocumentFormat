@@ -50,7 +50,7 @@ jobs:
           tar xzf "$RUNNER_TEMP"/dist/*.tar.gz --strip-components=1 -C "$RUNNER_TEMP/source"
           cd "$RUNNER_TEMP/source"
           python -m unittest discover -s tests -p test_aidf.py -k packaging_files
-          python -m benchmarks.retrieval
+          python -m benchmarks.retrieval --check
           python -m venv "$RUNNER_TEMP/pilot"
           "$RUNNER_TEMP/pilot/bin/python" -m pip install --no-deps "$RUNNER_TEMP"/dist/*.whl
           "$RUNNER_TEMP/pilot/bin/python" -I tests/check_pilot.py

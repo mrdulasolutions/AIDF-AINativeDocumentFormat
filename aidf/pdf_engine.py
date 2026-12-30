@@ -865,6 +865,65 @@ def _decode_pdf_hex_string(hex_str: str) -> str:
         return ""
 
 
+def _merge_catalog(source, entries, tree_num, meta_num):
+    """Preserve prior name categories, file specifications and /AF relationships."""
+    import io
+    try:
+        from pypdf import PdfReader
+        from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject, NameObject, TextStringObject
+    except ImportError as exc:
+        raise ValueError("Install aidf[pdf] to preserve existing PDF names and attachments.") from exc
+
+    def serialize(obj):
+        buffer = io.BytesIO()
+        obj.write_to_stream(buffer)
+        return buffer.getvalue()
+
+    reader = PdfReader(io.BytesIO(source), strict=True)
+    catalog = DictionaryObject(reader.root_object)
+    names = DictionaryObject(catalog["/Names"]) if "/Names" in catalog else DictionaryObject()
+    tree = names["/EmbeddedFiles"] if "/EmbeddedFiles" in names else DictionaryObject()
+    if not isinstance(tree, DictionaryObject) or "/Kids" in tree:
+        raise ValueError("Unsupported nested or malformed embedded-file name tree.")
+    original = tree["/Names"] if "/Names" in tree else ArrayObject()
+    associated = catalog["/AF"] if "/AF" in catalog else ArrayObject()
+    if (not isinstance(original, ArrayObject) or len(original) % 2
+            or not isinstance(associated, ArrayObject)):
+        raise ValueError("Malformed PDF attachment list.")
+
+    def check_spec(ref):
+        if not isinstance(ref, IndirectObject):
+            raise ValueError("Cannot preserve a direct PDF file specification.")
+        spec = ref.get_object()
+        if not isinstance(spec, DictionaryObject) or any(
+            str(spec.get(k, "")).lower().startswith("aidf/") for k in ("/UF", "/F")
+        ):
+            raise ValueError("Invalid or reserved AIDF file specification.")
+
+    pairs = {}
+    for key, ref in zip(original[::2], original[1::2]):
+        if not isinstance(key, TextStringObject) or key.lower().startswith("aidf/") or key in pairs:
+            raise ValueError("Ambiguous or reserved embedded filename.")
+        check_spec(ref)
+        pairs[key] = ref
+    for ref in associated:
+        check_spec(ref)
+    updated_af = ArrayObject(associated)
+    for name, number in entries:
+        ref = IndirectObject(number, 0, reader)
+        pairs[TextStringObject(name)] = ref
+        updated_af.append(ref)
+    merged = ArrayObject()
+    for key in sorted(pairs, key=lambda value: value.get_encoded_bytes()):
+        merged.extend([key, pairs[key]])
+    names[NameObject("/EmbeddedFiles")] = IndirectObject(tree_num, 0, reader)
+    catalog[NameObject("/Names")] = names
+    catalog[NameObject("/AF")] = updated_af
+    if meta_num is not None:
+        catalog[NameObject("/Metadata")] = IndirectObject(meta_num, 0, reader)
+    return serialize(catalog), serialize(DictionaryObject({NameObject("/Names"): merged}))
+
+
 def attach_files_non_destructively(
     source_pdf_bytes: bytes,
     embedded_files: List[EmbeddedFile],
@@ -933,7 +992,7 @@ def attach_files_non_destructively(
     ef_tree_num = next_obj
     next_obj += 1
     names_str = " ".join(f"{pdf_escape_string(name).decode('latin-1')} {ref} 0 R" for name, ref in name_entries)
-    emit_obj(ef_tree_num, f"<< /Names [{names_str}] >>".encode("latin-1"))
+    new_tree = f"<< /Names [{names_str}] >>".encode("latin-1")
 
     meta_num: Optional[int] = None
     if xmp_metadata:
@@ -947,14 +1006,24 @@ def attach_files_non_destructively(
     if not cat_dict_m:
         raise ValueError("Could not parse source PDF /Catalog dictionary.")
     cat_inner = cat_dict_m.group(1)
-    cat_inner = re.sub(r"/AF\s*\[[^\]]*\]", "", cat_inner)
-    cat_inner = re.sub(r"/Names\s*<<[^>]*>>", "", cat_inner)
-    cat_inner = re.sub(r"/Names\s+\d+\s+\d+\s+R", "", cat_inner)
-    if meta_num is not None:
-        cat_inner = re.sub(r"/Metadata\s+\d+\s+\d+\s+R", "", cat_inner)
-    af_list = " ".join(f"{n} 0 R" for n in af_nums)
-    meta_part = f" /Metadata {meta_num} 0 R" if meta_num is not None else ""
-    new_cat = f"<< {cat_inner.strip()} /Names << /EmbeddedFiles {ef_tree_num} 0 R >> /AF [{af_list}]{meta_part} >>".encode("latin-1")
+    # Our own empty name tree can be replaced without an extra parser.
+    blank = re.search(r"/Names << /EmbeddedFiles (\d+) 0 R >> /AF \[\]", cat_inner)
+    if blank:
+        tree = _read_obj_bytes(source_pdf_bytes, offsets, int(blank[1]), compressed_refs=compressed_refs)
+        if re.fullmatch(rb"\d+ 0 obj\s*<< /Names \[\] >>\s*", tree):
+            cat_inner = cat_inner[:blank.start()] + cat_inner[blank.end():]
+    if re.search(r"/(?:Names|AF)\b|#[0-9a-fA-F]{2}", cat_inner):
+        try:
+            new_cat, new_tree = _merge_catalog(source_pdf_bytes, name_entries, ef_tree_num, meta_num)
+        except Exception as exc:
+            raise ValueError(f"Could not preserve source PDF attachments. {exc}") from exc
+    else:
+        if meta_num is not None:
+            cat_inner = re.sub(r"/Metadata\s+\d+\s+\d+\s+R", "", cat_inner)
+        af_list = " ".join(f"{n} 0 R" for n in af_nums)
+        meta_part = f" /Metadata {meta_num} 0 R" if meta_num is not None else ""
+        new_cat = f"<< {cat_inner.strip()} /Names << /EmbeddedFiles {ef_tree_num} 0 R >> /AF [{af_list}]{meta_part} >>".encode("latin-1")
+    emit_obj(ef_tree_num, new_tree)
     emit_obj(root_num, new_cat)
 
     # Write incremental xref subsections (Catalog + newly allocated objects)

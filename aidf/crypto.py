@@ -18,6 +18,8 @@ import secrets
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from .trust import load_trusted_keys, match_trusted_signer, signer_key_status
+
 # NIST P-256 (secp256r1) domain parameters (FIPS 186-4)
 _P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
 _A = _P - 3
@@ -492,7 +494,10 @@ def load_default_signing_keypair(label: str = "aidf-author") -> Optional[HybridK
             continue
         p = Path(raw_p).expanduser()
         if p.exists() and p.is_file():
-            return load_hybrid_keypair(p, passphrase=env_pw)
+            pair = load_hybrid_keypair(p, passphrase=env_pw)
+            if signer_key_status(pair.public_bundle()) == "demo":
+                raise ValueError("A bundled demo key cannot be used as a configured signing key.")
+            return pair
     if env_path:
         raise FileNotFoundError("Configured AIDF_KEY_FILE is missing or is not a regular file.")
     return None
@@ -509,58 +514,6 @@ def build_signature_envelope_message(message: bytes, sig_meta: Dict[str, Any]) -
         "signed_at": sig_meta.get("signed_at", ""),
     }
     return b"aidf-sig-v2:" + canonical_json(env)
-
-
-def load_trusted_keys(source: Any) -> List[Dict[str, Any]]:
-    """Load an allowlist of trusted public key entries from a file path, dict, or list."""
-    from pathlib import Path
-    if source is None:
-        return []
-    if isinstance(source, (str, Path)):
-        raw = json.loads(Path(source).expanduser().read_text(encoding="utf-8"))
-    else:
-        raw = source
-    if isinstance(raw, dict):
-        if "trusted_keys" in raw and isinstance(raw["trusted_keys"], list):
-            return list(raw["trusted_keys"])
-        return [raw]
-    if isinstance(raw, list):
-        return list(raw)
-    raise ValueError("trusted_keys must be a JSON file path, dict, or list of public key dicts.")
-
-
-def match_trusted_signer(sig_obj: Dict[str, Any], trusted_keys: Optional[List[Dict[str, Any]]]) -> Optional[Dict[str, Any]]:
-    """Return the matching trusted-key entry if BOTH ECDSA and SLH-DSA public keys match, else None."""
-    if not trusted_keys:
-        return None
-    jwk = sig_obj.get("public_key_jwk") or {}
-    pq = sig_obj.get("post_quantum") or {}
-    doc_x = str(jwk.get("x", ""))
-    doc_y = str(jwk.get("y", ""))
-    doc_pq = str(pq.get("public_key_hex", "")).lower()
-    if not (doc_x and doc_y and doc_pq):
-        return None
-    for entry in trusted_keys:
-        e_jwk = (
-            entry.get("ecdsa_p256_public_jwk")
-            or entry.get("ecdsa_p256_jwk")
-            or entry.get("public_key_jwk")
-            or {}
-        )
-        e_x = str(e_jwk.get("x", ""))
-        e_y = str(e_jwk.get("y", ""))
-        e_pq = str(
-            entry.get("slh_dsa_sha2_128f_pk_hex")
-            or (entry.get("post_quantum") or {}).get("public_key_hex", "")
-        ).lower()
-        if (
-            e_x and e_y and e_pq
-            and hmac.compare_digest(doc_x, e_x)
-            and hmac.compare_digest(doc_y, e_y)
-            and hmac.compare_digest(doc_pq, e_pq)
-        ):
-            return entry
-    return None
 
 
 def hybrid_sign_bytes(

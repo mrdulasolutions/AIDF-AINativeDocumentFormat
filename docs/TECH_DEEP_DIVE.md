@@ -23,7 +23,7 @@ Embedded layers inside every `.aidf.pdf`:
 | `aidf/c2pa.json` | C2PA v2.1 Content Credentials bridge mapping ledger blocks to `c2pa.created` / `edited` / `redacted` | Derived |
 | `aidf/lock.json` | Present only when encrypted; holds cipher metadata, KDF params, and wrapped CEKs | Envelope |
 
-Wire format version: `0.2.0` (`AIDF_VERSION` in `aidf/container.py`). Package release version: `0.4.0`.
+The package version is `0.5.0`. The embedded wire format remains `0.2.0`. [Reviewer checkpoints](CHECKPOINTS.md) are external to the PDF.
 
 PDF reader supports both classic xref tables and **PDF 1.5+ `/Type /XRef` compressed streams** (PNG predictors 10–14) plus `/Type /ObjStm` object streams, with a 50 MB FlateDecode decompression cap (`_safe_zlib_decompress`).
 

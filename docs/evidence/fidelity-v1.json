@@ -1,0 +1,859 @@
+{
+  "corpus": "fidelity-v1.json",
+  "spec_sha256": "0d2f5f805aab3c436f100a346116b0eff3c376dec1882647f7bb756de9930693",
+  "synthetic_only": true,
+  "environment": {
+    "python": "3.12.15",
+    "system": "Darwin",
+    "macos": "27.2.1",
+    "pypdf": "6.21.4",
+    "pypdfium2": "5.16.1",
+    "pyHanko": "0.38.2",
+    "matplotlib": "3.11.2",
+    "reportlab": "4.5.1",
+    "Pillow": "12.3.0",
+    "tesserocr": "2.13.0",
+    "playwright": "1.66.1"
+  },
+  "ocr_enabled": true,
+  "totals": {
+    "basic": {
+      "expected": 54,
+      "matched": 42
+    },
+    "layout": {
+      "expected": 54,
+      "matched": 52
+    }
+  },
+  "cases": {
+    "columns": {
+      "source_sha256": "9beec650193c79615641722348933c8cebf42ecedc0086b32c03897556321f65",
+      "pages": 2,
+      "basic": {
+        "expected": 12,
+        "matched": 12,
+        "missing": [],
+        "unmatched_output": [],
+        "reading_order_errors": [
+          1
+        ],
+        "mislocated": null,
+        "mixed_content_pages": null,
+        "ocr_pages": [],
+        "visual_consistent": true,
+        "visual_pass_with_misses": false,
+        "review_reasons": []
+      },
+      "layout": {
+        "expected": 12,
+        "matched": 12,
+        "missing": [],
+        "unmatched_output": [],
+        "reading_order_errors": [
+          1
+        ],
+        "mislocated": [],
+        "mixed_content_pages": [],
+        "ocr_pages": [],
+        "visual_consistent": true,
+        "visual_pass_with_misses": false,
+        "review_reasons": []
+      },
+      "wrapped_sha256": "6118dd270898fb0d55866d63e664ccd67c5e0e659ea6b44db320630f3ee042ec",
+      "layers": 9
+    },
+    "table": {
+      "source_sha256": "c750418bee85bfc25160e5f6a5c340bd7c5acde55ae213e0d2541a4a7b558458",
+      "pages": 1,
+      "basic": {
+        "expected": 20,
+        "matched": 20,
+        "missing": [],
+        "unmatched_output": [],
+        "reading_order_errors": [],
+        "mislocated": null,
+        "mixed_content_pages": null,
+        "ocr_pages": [],
+        "visual_consistent": true,
+        "visual_pass_with_misses": false,
+        "review_reasons": []
+      },
+      "layout": {
+        "expected": 20,
+        "matched": 20,
+        "missing": [],
+        "unmatched_output": [],
+        "reading_order_errors": [],
+        "mislocated": [],
+        "mixed_content_pages": [],
+        "ocr_pages": [],
+        "visual_consistent": true,
+        "visual_pass_with_misses": false,
+        "review_reasons": []
+      },
+      "wrapped_sha256": "e7fd6d83b4b4d76f745d9ab8596b265f62152fcc93aa0c710784ac24c2f4b626",
+      "layers": 9
+    },
+    "scan": {
+      "source_sha256": "dc7e0004d8ae69bcee0459cfdc7835e5145254296c04e83a42f97cc20d00a865",
+      "pages": 2,
+      "basic": {
+        "expected": 6,
+        "matched": 0,
+        "missing": [
+          [
+            1,
+            "Invoice 7514"
+          ],
+          [
+            1,
+            "Amount USD 170.50"
+          ],
+          [
+            1,
+            "Payment due 15 July"
+          ],
+          [
+            2,
+            "Delivery note 3390"
+          ],
+          [
+            2,
+            "Balance USD 0.00"
+          ],
+          [
+            2,
+            "Box number 28"
+          ]
+        ],
+        "unmatched_output": [
+          [
+            0,
+            "We opened this PDF, but it looks like a scanned image without selectable text yet. Add OCR text or type/paste the content in the Edit tab to make it fully searchable."
+          ]
+        ],
+        "reading_order_errors": [],
+        "mislocated": null,
+        "mixed_content_pages": null,
+        "ocr_pages": [],
+        "visual_consistent": null,
+        "visual_pass_with_misses": false,
+        "review_reasons": [
+          "no_extracted_text",
+          "image_content_requires_review",
+          "text_comparison_inconclusive_or_failed"
+        ]
+      },
+      "layout": {
+        "expected": 6,
+        "matched": 6,
+        "missing": [],
+        "unmatched_output": [],
+        "reading_order_errors": [],
+        "mislocated": [],
+        "mixed_content_pages": [],
+        "ocr_pages": [
+          1,
+          2
+        ],
+        "visual_consistent": null,
+        "visual_pass_with_misses": false,
+        "review_reasons": [
+          "ocr_requires_review",
+          "text_comparison_inconclusive_or_failed"
+        ]
+      },
+      "wrapped_sha256": "4e2616c876abc2f741c9f05709575c0cb39e003f6f61bb35c98ef244bbdcd746",
+      "layers": 9
+    },
+    "mixed": {
+      "source_sha256": "65294538500206e7bf02fc81981b408c3ab43c766232ccb16da21554e53b45fc",
+      "pages": 1,
+      "basic": {
+        "expected": 4,
+        "matched": 2,
+        "missing": [
+          [
+            1,
+            "Invoice number 4930"
+          ],
+          [
+            1,
+            "Total USD 190.00"
+          ]
+        ],
+        "unmatched_output": [],
+        "reading_order_errors": [],
+        "mislocated": null,
+        "mixed_content_pages": null,
+        "ocr_pages": [],
+        "visual_consistent": true,
+        "visual_pass_with_misses": true,
+        "review_reasons": [
+          "image_content_requires_review"
+        ]
+      },
+      "layout": {
+        "expected": 4,
+        "matched": 2,
+        "missing": [
+          [
+            1,
+            "Invoice number 4930"
+          ],
+          [
+            1,
+            "Total USD 190.00"
+          ]
+        ],
+        "unmatched_output": [],
+        "reading_order_errors": [],
+        "mislocated": [],
+        "mixed_content_pages": [
+          1
+        ],
+        "ocr_pages": [],
+        "visual_consistent": true,
+        "visual_pass_with_misses": true,
+        "review_reasons": [
+          "image_content_requires_review"
+        ]
+      },
+      "wrapped_sha256": "9e4fe7b6657a03b25564efcdbc0b410c6d8268e5eb5919d4afe5699967011b24",
+      "layers": 9
+    },
+    "non_latin": {
+      "source_sha256": "1e06b7b6b8757ef57d271218112a9c4e437ea851aac22e41ad41a86de1698eb2",
+      "pages": 1,
+      "basic": {
+        "expected": 4,
+        "matched": 0,
+        "missing": [
+          [
+            1,
+            "Αθήνα Ελλάδα"
+          ],
+          [
+            1,
+            "Τιμή 35 ευρώ"
+          ],
+          [
+            1,
+            "Київ Україна"
+          ],
+          [
+            1,
+            "Вартість 120 гривень"
+          ]
+        ],
+        "unmatched_output": [
+          [
+            1,
+            "001002003004005"
+          ],
+          [
+            1,
+            "006007007010011005"
+          ],
+          [
+            1,
+            "012013014003"
+          ],
+          [
+            1,
+            "35"
+          ],
+          [
+            1,
+            "015016017020"
+          ],
+          [
+            1,
+            "021022023024"
+          ],
+          [
+            1,
+            "025026027030023031030"
+          ],
+          [
+            1,
+            "032030027033034035033036"
+          ],
+          [
+            1,
+            "120"
+          ],
+          [
+            1,
+            "037027022024200031036"
+          ]
+        ],
+        "reading_order_errors": [],
+        "mislocated": null,
+        "mixed_content_pages": null,
+        "ocr_pages": [],
+        "visual_consistent": true,
+        "visual_pass_with_misses": true,
+        "review_reasons": []
+      },
+      "layout": {
+        "expected": 4,
+        "matched": 4,
+        "missing": [],
+        "unmatched_output": [],
+        "reading_order_errors": [],
+        "mislocated": [],
+        "mixed_content_pages": [],
+        "ocr_pages": [],
+        "visual_consistent": true,
+        "visual_pass_with_misses": false,
+        "review_reasons": []
+      },
+      "wrapped_sha256": "af49324b6374ece5da6bea0cfb85e3fbcb2187c1252715d85537e09509376e2f",
+      "layers": 9
+    },
+    "attachment": {
+      "source_sha256": "7f67d5ee720afaf62ca3f29159929f505cf2e80e5c3d0fb0e764811878ac8db9",
+      "pages": 1,
+      "basic": {
+        "expected": 3,
+        "matched": 3,
+        "missing": [],
+        "unmatched_output": [],
+        "reading_order_errors": [],
+        "mislocated": null,
+        "mixed_content_pages": null,
+        "ocr_pages": [],
+        "visual_consistent": true,
+        "visual_pass_with_misses": false,
+        "review_reasons": []
+      },
+      "layout": {
+        "expected": 3,
+        "matched": 3,
+        "missing": [],
+        "unmatched_output": [],
+        "reading_order_errors": [],
+        "mislocated": [],
+        "mixed_content_pages": [],
+        "ocr_pages": [],
+        "visual_consistent": true,
+        "visual_pass_with_misses": false,
+        "review_reasons": []
+      },
+      "wrapped_sha256": "0a4560595ae996d147124e90fc17e57bbaa7b79894f64114c4f3b6f77179dc26",
+      "layers": 9
+    },
+    "incremental": {
+      "source_sha256": "136c490e09900a60b2dbcaabe3287ed202ecb009100cf88a2db1cab91a59f1cc",
+      "pages": 1,
+      "basic": {
+        "expected": 2,
+        "matched": 2,
+        "missing": [],
+        "unmatched_output": [],
+        "reading_order_errors": [],
+        "mislocated": null,
+        "mixed_content_pages": null,
+        "ocr_pages": [],
+        "visual_consistent": true,
+        "visual_pass_with_misses": false,
+        "review_reasons": []
+      },
+      "layout": {
+        "expected": 2,
+        "matched": 2,
+        "missing": [],
+        "unmatched_output": [],
+        "reading_order_errors": [],
+        "mislocated": [],
+        "mixed_content_pages": [],
+        "ocr_pages": [],
+        "visual_consistent": true,
+        "visual_pass_with_misses": false,
+        "review_reasons": []
+      },
+      "wrapped_sha256": "1f0092f40e04647587685e9ed2ebf135087dd74d931eb24909afd33fcc04274e",
+      "layers": 9
+    },
+    "signed": {
+      "source_sha256": "628935c129993a12de3661cec9bbc7463f67a3707d62f65bf92ca67481cf482f",
+      "pages": 1,
+      "basic": {
+        "expected": 3,
+        "matched": 3,
+        "missing": [],
+        "unmatched_output": [],
+        "reading_order_errors": [],
+        "mislocated": null,
+        "mixed_content_pages": null,
+        "ocr_pages": [],
+        "visual_consistent": true,
+        "visual_pass_with_misses": false,
+        "review_reasons": []
+      },
+      "layout": {
+        "expected": 3,
+        "matched": 3,
+        "missing": [],
+        "unmatched_output": [],
+        "reading_order_errors": [],
+        "mislocated": [],
+        "mixed_content_pages": [],
+        "ocr_pages": [],
+        "visual_consistent": true,
+        "visual_pass_with_misses": false,
+        "review_reasons": []
+      },
+      "wrapped_sha256": "4465bd472c51233d1e8ad3d14436db249904fd6f6efcb1591b5734c3dc983d80",
+      "layers": 9
+    }
+  },
+  "readers": {
+    "wrapped": {
+      "columns": {
+        "same_file_as_wrapper": true,
+        "source_prefix": true,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": true,
+        "source_status": "matched",
+        "preserved": true
+      },
+      "table": {
+        "same_file_as_wrapper": true,
+        "source_prefix": true,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": true,
+        "source_status": "matched",
+        "preserved": true
+      },
+      "scan": {
+        "same_file_as_wrapper": true,
+        "source_prefix": true,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": true,
+        "source_status": "matched",
+        "preserved": true
+      },
+      "mixed": {
+        "same_file_as_wrapper": true,
+        "source_prefix": true,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": true,
+        "source_status": "matched",
+        "preserved": true
+      },
+      "non_latin": {
+        "same_file_as_wrapper": true,
+        "source_prefix": true,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": true,
+        "source_status": "matched",
+        "preserved": true
+      },
+      "attachment": {
+        "same_file_as_wrapper": true,
+        "source_prefix": true,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": true,
+        "source_status": "matched",
+        "preserved": true
+      },
+      "incremental": {
+        "same_file_as_wrapper": true,
+        "source_prefix": true,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": true,
+        "source_status": "matched",
+        "preserved": true
+      },
+      "signed": {
+        "same_file_as_wrapper": true,
+        "source_prefix": true,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": true,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": true,
+        "source_status": "matched",
+        "preserved": true
+      }
+    },
+    "pypdf_rewrite": {
+      "columns": {
+        "same_file_as_wrapper": false,
+        "source_prefix": false,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": false,
+        "load_error": "ValueError",
+        "preserved": false
+      },
+      "table": {
+        "same_file_as_wrapper": false,
+        "source_prefix": false,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": false,
+        "load_error": "ValueError",
+        "preserved": false
+      },
+      "scan": {
+        "same_file_as_wrapper": false,
+        "source_prefix": false,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": false,
+        "load_error": "ValueError",
+        "preserved": false
+      },
+      "mixed": {
+        "same_file_as_wrapper": false,
+        "source_prefix": false,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": false,
+        "load_error": "ValueError",
+        "preserved": false
+      },
+      "non_latin": {
+        "same_file_as_wrapper": false,
+        "source_prefix": false,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": false,
+        "load_error": "ValueError",
+        "preserved": false
+      },
+      "attachment": {
+        "same_file_as_wrapper": false,
+        "source_prefix": false,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": false,
+        "load_error": "ValueError",
+        "preserved": false
+      },
+      "incremental": {
+        "same_file_as_wrapper": false,
+        "source_prefix": false,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": false,
+        "load_error": "ValueError",
+        "preserved": false
+      },
+      "signed": {
+        "same_file_as_wrapper": false,
+        "source_prefix": false,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": false,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": false,
+        "load_error": "ValueError",
+        "preserved": false
+      }
+    },
+    "pdfkit_write": {
+      "columns": {
+        "same_file_as_wrapper": false,
+        "source_prefix": false,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": false,
+        "source_status": "mismatch",
+        "preserved": false,
+        "wrapped_render_match": true,
+        "resaved_render_match": true
+      },
+      "table": {
+        "same_file_as_wrapper": false,
+        "source_prefix": false,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": false,
+        "source_status": "mismatch",
+        "preserved": false,
+        "wrapped_render_match": true,
+        "resaved_render_match": true
+      },
+      "scan": {
+        "same_file_as_wrapper": false,
+        "source_prefix": false,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": false,
+        "source_status": "mismatch",
+        "preserved": false,
+        "wrapped_render_match": true,
+        "resaved_render_match": true
+      },
+      "mixed": {
+        "same_file_as_wrapper": false,
+        "source_prefix": false,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": false,
+        "source_status": "mismatch",
+        "preserved": false,
+        "wrapped_render_match": true,
+        "resaved_render_match": true
+      },
+      "non_latin": {
+        "same_file_as_wrapper": false,
+        "source_prefix": false,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": false,
+        "source_status": "mismatch",
+        "preserved": false,
+        "wrapped_render_match": true,
+        "resaved_render_match": true
+      },
+      "attachment": {
+        "same_file_as_wrapper": false,
+        "source_prefix": false,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": false,
+        "source_status": "mismatch",
+        "preserved": false,
+        "wrapped_render_match": true,
+        "resaved_render_match": true
+      },
+      "incremental": {
+        "same_file_as_wrapper": false,
+        "source_prefix": false,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": false,
+        "source_status": "mismatch",
+        "preserved": false,
+        "wrapped_render_match": true,
+        "resaved_render_match": true
+      },
+      "signed": {
+        "same_file_as_wrapper": false,
+        "source_prefix": false,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": false,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": false,
+        "source_status": "mismatch",
+        "preserved": false,
+        "wrapped_render_match": true,
+        "resaved_render_match": true
+      }
+    },
+    "chrome_download": {
+      "columns": {
+        "same_file_as_wrapper": true,
+        "source_prefix": true,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": true,
+        "source_status": "matched",
+        "preserved": true,
+        "version": "159.0.8154.113",
+        "wrapped_viewport_match": true,
+        "resaved_viewport_match": true
+      },
+      "table": {
+        "same_file_as_wrapper": true,
+        "source_prefix": true,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": true,
+        "source_status": "matched",
+        "preserved": true,
+        "version": "159.0.8154.113",
+        "wrapped_viewport_match": true,
+        "resaved_viewport_match": true
+      },
+      "scan": {
+        "same_file_as_wrapper": true,
+        "source_prefix": true,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": true,
+        "source_status": "matched",
+        "preserved": true,
+        "version": "159.0.8154.113",
+        "wrapped_viewport_match": true,
+        "resaved_viewport_match": true
+      },
+      "mixed": {
+        "same_file_as_wrapper": true,
+        "source_prefix": true,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": true,
+        "source_status": "matched",
+        "preserved": true,
+        "version": "159.0.8154.113",
+        "wrapped_viewport_match": true,
+        "resaved_viewport_match": true
+      },
+      "non_latin": {
+        "same_file_as_wrapper": true,
+        "source_prefix": true,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": true,
+        "source_status": "matched",
+        "preserved": true,
+        "version": "159.0.8154.113",
+        "wrapped_viewport_match": true,
+        "resaved_viewport_match": true
+      },
+      "attachment": {
+        "same_file_as_wrapper": true,
+        "source_prefix": true,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": true,
+        "source_status": "matched",
+        "preserved": true,
+        "version": "159.0.8154.113",
+        "wrapped_viewport_match": true,
+        "resaved_viewport_match": true
+      },
+      "incremental": {
+        "same_file_as_wrapper": true,
+        "source_prefix": true,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": null,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": true,
+        "source_status": "matched",
+        "preserved": true,
+        "version": "159.0.8154.113",
+        "wrapped_viewport_match": true,
+        "resaved_viewport_match": true
+      },
+      "signed": {
+        "same_file_as_wrapper": true,
+        "source_prefix": true,
+        "source_attachments_present": true,
+        "name_tree_exact": true,
+        "associated_files_exact": true,
+        "original_signature_bytes_match": true,
+        "pdfium_page_hashes_match": true,
+        "aidf_valid": true,
+        "source_status": "matched",
+        "preserved": true,
+        "version": "159.0.8154.113",
+        "wrapped_viewport_match": true,
+        "resaved_viewport_match": true
+      }
+    }
+  },
+  "all_preserved": {
+    "wrapped": true,
+    "pypdf_rewrite": false,
+    "pdfkit_write": false,
+    "chrome_download": true
+  },
+  "unqualified": [
+    "Preview Save As",
+    "Acrobat Save As",
+    "Chrome edited save",
+    "mobile readers"
+  ]
+}

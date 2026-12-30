@@ -325,6 +325,8 @@ def convert_bytes_to_aidf(
             "method": "pdf_text_streams",
             "status": "partial" if pages_text else "no_text",
             "text_streams": len(pages_text),
+            # The basic stream parser cannot recover text rendered inside images.
+            "image_marker": bool(re.search(rb"/Subtype\s*/Image\b", data)),
         }
     final_title = title_override or (parsed_title if parsed_title != "Converted Document" else path.stem)
     authors = [author_name] if author_name else None

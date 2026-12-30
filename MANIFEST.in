@@ -1,5 +1,7 @@
 include .gitignore CHANGELOG.md CONTRIBUTING.md SECURITY.md
 include benchmarks/layout.py benchmarks/retrieval.py benchmarks/retrieval.json
+include benchmarks/fidelity.py benchmarks/fidelity-v1.json benchmarks/fidelity_sources.py
+include benchmarks/reader_checks.py benchmarks/reader_pdfkit.swift benchmarks/reader_resave.py
 include tests/check_*.py tests/layout_pdfkit.swift tests/viewer-interop.mjs
 include packages/aidf-ts/package.json packages/aidf-ts/tsconfig.json
 include packages/aidf-ts/package-lock.json
@@ -10,5 +12,6 @@ include docs/*.md
 include docs/assets/github-social-preview.png
 include docs/evidence/atlas-credentials.json docs/evidence/atlas-verapdf.json
 include docs/evidence/layout.json docs/evidence/retrieval.json
+include docs/evidence/fidelity-v1.json docs/evidence/custody.json
 include .github/workflows/ci.yml .github/workflows/release-checks.yml
 include skills/aidf/SKILL.md examples/atlas_report_2026.aidf.public.jwk.json

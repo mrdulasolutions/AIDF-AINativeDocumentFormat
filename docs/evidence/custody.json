@@ -1,0 +1,44 @@
+{
+  "local_checks_passed": true,
+  "versions": {
+    "python": "3.12.15",
+    "boto3": "1.45.10",
+    "moto": "5.2.7"
+  },
+  "checks": {
+    "signing_and_recovery": {
+      "passed": true,
+      "executed": 9,
+      "skipped": 0,
+      "failed_cases": []
+    },
+    "local_provider_doubles": {
+      "passed": true,
+      "executed": 11,
+      "skipped": 0,
+      "failed_cases": []
+    },
+    "boto3_moto": {
+      "passed": true,
+      "executed": 1,
+      "skipped": 0,
+      "failed_cases": []
+    }
+  },
+  "provider_scope": {
+    "aws-kms": "local double and Moto requested",
+    "gcp-kms": "request double",
+    "azure-key-vault": "request double",
+    "hashicorp-vault": "request double"
+  },
+  "live_providers_tested": [],
+  "hardware_signing_tested": false,
+  "unverified": [
+    "live authorization and denials",
+    "audit delivery",
+    "hardware custody",
+    "off-host recovery",
+    "service failover",
+    "independent security review"
+  ]
+}

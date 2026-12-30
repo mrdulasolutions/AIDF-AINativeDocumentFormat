@@ -4,6 +4,8 @@ AIDF is a beta reference implementation. Treat incoming PDFs, embedded text, fil
 
 ## What verification covers
 
+For the isolated 0.5 rehearsal, require a [reviewer checkpoint](docs/CHECKPOINTS.md) on each exact copy. The external reviewer signature covers the full-file digest including catalog, title, attachment bytes, notes and incremental revisions. The host must pin the current registry root and protect trust-store revisions independently. Different readers can render the same bytes differently. The following describes the underlying layer verification.
+
 - The signed message contains a document ID and a Merkle root. The ID hashes the raw semantic, policy, claims and index layers. The tree includes the raw bytes of those four layers and selected fields of ordered nodes. Signature version 2 also binds the signer label, claimed trust tier, signing time and scheme. These fields are statements by the key holder.
 - New wraps place the source PDF byte length and SHA-256 digest in the signed semantic layer. A matching prefix establishes the bytes of that source. Later PDF objects can affect rendering. The signature does not cover the final PDF file, every catalog entry, manifest title, authors, all provenance metadata, notes or C2PA bridge.
 - The included ledger has signed, linked blocks. Verification checks the ledger digest and the latest block's relationship to the data root or sealed envelope. Each block carries its own key. The current signer allowlist does not authorize every past actor. Keep an external checkpoint to detect rollback or replacement of an entire history. Notes have a separate unsigned hash chain.
@@ -12,6 +14,8 @@ AIDF is a beta reference implementation. Treat incoming PDFs, embedded text, fil
 - The TypeScript SDK and viewer verify a subset of the Python checks. Neither establishes signer trust. Use Python for strict intake.
 
 ## Key handling and migration
+
+Follow the [operator procedure](docs/KEY_LIFECYCLE.md) for enrollment, independent fingerprint verification, rotation, revocation, backups and recovery. The three packaged demonstration identities are excluded by fingerprint. Newly generated demo keys must never be enrolled.
 
 Generate a persistent hybrid pair with `aidf keygen`. Protect the private file, distribute the public bundle through a separate trusted channel, and remove retired keys from allowlists. A missing explicit `AIDF_KEY_FILE` stops signing. Without a configured key, demo workflows can use temporary keys.
 
@@ -29,7 +33,7 @@ The Python implementation uses `cryptography` or Node/OpenSSL for ECDSA signing 
 
 ## Agent and viewer boundaries
 
-The stdio MCP server limits paths to a configured directory. Give it a dedicated directory, a separate OS identity and minimal filesystem permissions. Avoid untrusted concurrent writers. For reviewed intake, use `--read-only --trusted-keys /path/to/public-keys.json --approved-files /path/to/approvals.json`. See the [approval format](docs/PRODUCTION_READINESS.md). Both lists load at startup. Restart after changes. A signer list alone cannot bind every byte of a reviewed file. A client-supplied trust list on an unpinned server is diagnostic only.
+The stdio MCP server limits paths to a configured directory. Use the [attended configuration](docs/CONNECT_YOUR_AI.md) with a dedicated OS identity, read-only mounts, host-enforced egress limits and human approval per call. Avoid untrusted concurrent writers. The server loads both trust lists, the signed approvals and their independent root at startup. Stop it before revoking access and restart after changes. Legacy digest approvals lack the reviewer and root checks. A client-supplied trust list on an unpinned server is diagnostic only.
 
 MCP enforces read access, extraction for data-returning tools, indexing for search and editing for changes to existing content. Report tools and resources share the same checks. Policy-aware Python reports require `enforce_policy=True`. The viewer, raw SDK and local file access remain owner interfaces. Document names, verification metadata and lock notices can be visible even when content is restricted.
 

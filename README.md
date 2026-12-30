@@ -35,21 +35,23 @@ python3 -m aidf.cli visual-check report.aidf.pdf
 python3 -m aidf.cli report report.aidf.pdf
 ```
 
-Review the original and the extracted data side by side. Edits to a wrapped document update its data while preserving the original pages. A failed wrap now stops instead of silently redrawing the document.
+Review the original and the extracted data side by side. Install `pip install '.[pdf]'` for existing attachments and PDF name trees. Unsupported nested attachment trees stop conversion. [Reader trials](docs/READER_QUALIFICATION.md) found missed raster amounts and reading-order errors. A reader re-save can invalidate an otherwise unchanged-looking document.
 
-## Verify before automation
+## Verify a reviewed copy
 
-A normal `verify` checks the signed layers, the included history, the state hash chain and supported calculations. For new wraps, it also checks the signed hash of the original PDF prefix. The final PDF revision and the appearance of rendered pages are outside that signature.
+**Use isolated test data only.** An [independent review](docs/INDEPENDENT_REVIEW.md) remains open. Require a supervising operator for all agent access. The default CLI, viewer and write-capable MCP server are local owner tools.
 
-For a controlled pilot, obtain trusted public bundles independently of the incoming documents. Keep both trust and approval lists under operator control, outside the PDF folder.
+1. Provision separate [publisher and reviewer keys](docs/KEY_LIFECYCLE.md). Check the publisher with `aidf verify reviewed/report.pdf --trusted-keys publishers.json --strict --json`. A default verification pass can mean a file is intact with an unknown signer.
+2. Review the pages, values, attachments and warnings. Have a second operator [sign an external checkpoint](docs/CHECKPOINTS.md) of those exact bytes. Pin the resulting registry hash independently.
+3. Verify the copy below and use only the [attended reader](docs/CONNECT_YOUR_AI.md) for the rehearsal. Enforce per-call human approval and egress restrictions in the host.
 
 ```bash
-python3 -m aidf.cli verify report.aidf.pdf --trusted-keys trusted.json --strict --json
-# After review, record the accepted filename and file_sha256 in approvals.json.
-python3 -m aidf.cli mcp --docs-dir ./reviewed --read-only --trusted-keys trusted.json --approved-files approvals.json
+aidf verify reviewed/report.pdf --trusted-keys publishers.json \
+  --checkpoint-keys reviewers.json --approved-files approvals-1.json \
+  --checkpoint-root "$CHECKPOINT_ROOT" --json
 ```
 
-The first command returns 0 for a strict pass, 1 for a failed check or review flag, and 2 for an input error. Inspect `strict_valid` and `review_reasons` in JSON. A normal `valid` result can be true for a self-signed file. The [pilot workflow](docs/PRODUCTION_READINESS.md) describes how to review and approve an exact copy. The server checks the file digest before parsing and requires strict verification for content access. Restart it after changing trust or approval lists.
+Require exit 0, `strict_valid` and `checkpoint.valid`. Exit 1 means a negative verdict and exit 2 means the check could not complete. Normal layer verification covers selected signed data and the source prefix on new wraps. A reviewer checkpoint covers the entire PDF, including titles, notes, catalog, attachments and subsequent revisions present at review. It cannot guarantee that different readers render the file identically.
 
 ## What the checks mean
 
@@ -68,7 +70,7 @@ The first command returns 0 for a strict pass, 1 for a failed check or review fl
 
 The [local evidence and release gates](docs/RELEASE_EVIDENCE.md) include reproducible synthetic benchmarks, browser and PDFKit checks, and the independent validator results. Atlas fails PDF/A-4f validation and has no embedded C2PA credential.
 
-The last packaged version is **0.4.0 beta**. See [unreleased changes](CHANGELOG.md), the [security model](SECURITY.md) and [production readiness checklist](docs/PRODUCTION_READINESS.md) before a pilot. No independent cryptographic audit, FIPS module validation, C2PA certification or blanket PDF/A conformance is claimed.
+**0.5.0 is a supervised beta.** Check SHA256SUMS against the three packages on the [GitHub release](https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat/releases/tag/v0.5.0). See the [changelog](CHANGELOG.md), [security model](SECURITY.md) and [readiness checklist](docs/PRODUCTION_READINESS.md). No independent cryptographic audit, FIPS module validation, C2PA certification or blanket PDF/A conformance is claimed.
 
 [Connect an AI client](docs/CONNECT_YOUR_AI.md) · [Technical guide](docs/TECH_DEEP_DIVE.md) · [Format draft](docs/SPEC.md) · [Batch and keys](docs/ENTERPRISE.md) · [Glossary](docs/GLOSSARY.md) · [Contributing and tests](CONTRIBUTING.md)
 

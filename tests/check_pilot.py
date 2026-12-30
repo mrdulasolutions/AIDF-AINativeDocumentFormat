@@ -101,6 +101,28 @@ class PilotDrill(unittest.TestCase):
         print(json.dumps({"version": __version__, "scenario": "synthetic_local_pilot",
                           "reviewed_digest_checked": True, "revocation_and_restore": "passed"}))
 
+    def test_independent_review_and_revocation(self):
+        reviewer = self.root / "reviewer.json"
+        self.cli("keygen", "--label", "Publisher", "-o", self.signing["AIDF_KEY_FILE"], sign=True)
+        self.cli("keygen", "--label", "Reviewer", "-o", reviewer, sign=True)
+        store = self.root / "reviewers.json"
+        added = json.loads(self.cli("trust", "add", "--store", store, "--public-key", reviewer.with_suffix(".pub.json")))
+        self.cli("create", "--title", "Draft", "--body", "Synthetic order total 425", "-o", self.pdf, sign=True)
+        trust = ("--trusted-keys", self.public, "--checkpoint-keys", store)
+        result = json.loads(self.cli("checkpoint", self.pdf, "--reviewer-key", reviewer,
+                                     "--reviewed-sha256", hashlib.sha256(self.pdf.read_bytes()).hexdigest(),
+                                     *trust, "-o", self.approvals, sign=True))
+        config = (*trust, "--approved-files", self.approvals, "--checkpoint-root", result["checkpoint_root"])
+        report = json.loads(self.cli("verify", self.pdf, "--json", *config))
+        self.assertTrue(report["checkpoint"]["valid"])
+        query = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+            "name": "aidf_query", "arguments": {"file": self.pdf.name, "query": "order"}}}) + "\n"
+        response = json.loads(self.cli("mcp", "--docs-dir", self.docs, "--read-only", "--attended", *config,
+                                       stdin=query))
+        self.assertFalse(response["result"].get("isError"), response)
+        self.cli("trust", "revoke", "--store", store, "--fingerprint", added["trusted_keys"][0]["fingerprint"])
+        self.assertFalse(json.loads(self.cli("verify", self.pdf, "--json", *config, expected=1))["valid"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -23,6 +23,22 @@ MAX_CHARACTERS = 4096
 _BATCH_SIZE = 16
 
 
+def model_file_identity(model_dir: Union[str, Path]) -> tuple:
+    """Detect replacement of operator assets between searches.
+
+    This only invalidates cached sessions. Every new session independently
+    checks the digest of the actual bytes it loads.
+    """
+    root = Path(model_dir).expanduser()
+    identity = [root, MODEL_SHA256, TOKENIZER_SHA256]
+    for path in (root / "tokenizer.json", root / "onnx/model.onnx"):
+        if not path.is_file():
+            raise ValueError(f"Missing local MiniLM asset {path}. See docs/RETRIEVAL.md.")
+        info = path.stat()
+        identity.append((info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns))
+    return tuple(identity)
+
+
 def _validate_query(query: str, top_k: int, min_cosine: float) -> None:
     if type(top_k) is not int or top_k < 1:
         raise ValueError("top_k must be a positive integer.")

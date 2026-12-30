@@ -18,7 +18,9 @@ python -m aidf.cli query examples/atlas_report_2026.aidf.pdf "operating margin" 
 
 AIDF checks both file sizes and SHA-256 digests before loading the bytes. Inference requires no network or credentials. A missing dependency, wrong revision or changed model produces an error. Omit `--semantic-model` to choose the default method explicitly.
 
-For MCP, add `--semantic-model "$MODEL"` when starting `aidf mcp`. This changes ranking for `aidf_query` while retaining the server's document and policy checks. Each CLI or MCP query loads the local model and re-encodes the document. Measure latency and memory for the expected document sizes before enabling this mode.
+For [attended MCP](CONNECT_YOUR_AI.md), add `--semantic-model "$MODEL"` to the server command. This changes ranking only for `aidf_query`. The CLI starts fresh each time. A long-running MCP process keeps at most one in-memory semantic index, including its model session and excerpt metadata. It requires a trusted signer and a serialized index layer of at most 8 MiB for reuse. Larger eligible documents and queries without a trusted signer pay the full model load cost each time.
+
+Each MCP query reads and verifies a fresh file snapshot and checks permissions before consulting the cache. In attended mode it also verifies the signed review checkpoint and requires strict intake. Reuse requires the same path, full PDF digest and local model asset identity. Replacing a model file invalidates the session and a new load requires matching pinned digests. No query strings, results, PDFs or authorization decisions are cached. A denied request cannot use the cache. Stop the process to discard the in-memory data and restart after any trust or approval change.
 
 ## Query behavior
 
@@ -33,7 +35,8 @@ For repeated queries, create `SemanticIndex(document.index, model_dir=model_dir)
 From the repository root, run the following with the provisioned model.
 
 ```bash
-python -m benchmarks.retrieval --semantic-model "$MODEL"
+python -m benchmarks.retrieval --check
+python -m benchmarks.retrieval --check --semantic-model "$MODEL" --mcp-latency
 AIDF_TEST_SEMANTIC_MODEL="$MODEL" python -m unittest discover -s tests -p test_semantic_search.py -v
 ```
 
@@ -44,4 +47,8 @@ The [synthetic fixture](../benchmarks/retrieval.json) has 18 short hotel passage
 | Default | 12/12 | 1/12 | 1/12 | 6/6 |
 | MiniLM | 12/12 | 9/12 | 10/12 | 6/6 |
 
-Measured locally on Apple silicon with Python 3.12, ONNX Runtime 1.32.0, tokenizers 0.23.3 and NumPy 2.6.0. The fixture hash begins `3f5f9e623215`. MiniLM missed the shuttle, breakfast and checkout questions at rank 1. This small English fixture is a regression test. Evaluate your own paraphrases, ambiguous clauses, numerical identifiers and unanswerable queries on held-out documents before selecting a threshold.
+`--check` exits 1 if any selected method falls below the corresponding counts above or the expected label counts change. MiniLM missed the shuttle, breakfast and checkout questions at rank 1. These floors capture existing behavior on one small English fixture. Evaluate your own paraphrases, ambiguous clauses, numerical identifiers and unanswerable queries on held-out documents before selecting a threshold.
+
+`--mcp-latency` generates temporary independent publisher and reviewer keys for a synthetic 18-chunk document and times 12 local attended tool calls. One run took 134 ms for the first query on a new server and a median of 39 ms for the next 11 distinct queries. These timings include document, policy and checkpoint verification. They exclude process startup, stdio transport, fixture preparation and importing the already loaded inference libraries. Measure your target workloads separately.
+
+Measured locally on Apple silicon with Python 3.12, ONNX Runtime 1.32.0, tokenizers 0.23.3 and NumPy 2.6.0. The fixture hash begins `3f5f9e623215`.

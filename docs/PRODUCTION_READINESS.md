@@ -1,30 +1,14 @@
 # Production readiness
 
-**Current recommendation — a controlled pilot with reviewed documents.** Keep the original PDF as the record of what a person saw. Keep actions that change money, permissions or external systems behind independent approval.
+**0.5 is for isolated, supervised test rehearsals.** The [independent review](INDEPENDENT_REVIEW.md) is outstanding. Keep untrusted customer intake disabled and avoid automatic actions based on document text.
 
 ## Pilot workflow
 
-1. Generate a dedicated key pair with `aidf keygen`. Provision its public bundle on the intake machine independently of the documents. Keep private keys out of the reading service.
-2. Author from structured data where possible. For a wrap, compare pages, fields, signs, units, table headers and important numbers. Record the source hash and reviewer decision. [OCR](LAYOUT.md) and pages without text trigger a review hold. The approval list cannot override a failed strict check. For scans, prepare and review a corrected authored document separately.
-3. Run `aidf verify FILE --strict --trusted-keys trusted.json --json` and save the report. Require exit 0 and a human review of the same immutable copy. Hold every other result. Protect the report like the document.
-4. Put accepted copies in a dedicated read-only directory. In a separate operator-owned `approvals.json`, map each basename to its exact `file_sha256` from the reviewed report. Use the full lowercase, 64-character digest of the finished file. The signed source prefix digest and document ID cover different data. Never auto-approve incoming files.
-5. Start a separate reader process with the command below. Restrict egress and prevent document text from authorizing tool calls. Maintain a separate record of the document ID, ledger head, signer key ID, application build digest, reviewer and review time.
-
-For example, the following approval shows the required shape with a placeholder digest. An empty object denies all files.
-
-```json
-{
-  "report.aidf.pdf": "0000000000000000000000000000000000000000000000000000000000000000"
-}
-```
-
-```bash
-aidf mcp --docs-dir ./reviewed --read-only --trusted-keys trusted.json --approved-files approvals.json
-```
-
-The server loads both lists at startup. For each content request, it reads at most 100 MiB plus one byte, rejects oversize or changed files, parses the same bytes and applies strict checks before policy checks. Listing shows approved names and does not verify the files. The diagnostic verify tool can report a failed strict check. On revocation, **stop the process**, quarantine affected copies, update both lists, restart and check that excluded copies cannot be read. Recover only independently reviewed files from backup. Test with [the installed-package drill](../tests/check_pilot.py).
-
-Strict verification requires a trusted signer, signed metadata, intact checks, no skipped claims, no scan warnings and a usable text comparison. It also flags missing text and known legacy wraps with no signed prefix. It does not evaluate all visible content, establish archive conformance or run independent safety classification. A partial extraction can pass. Recheck the actual PDF before acting.
+1. Create distinct publisher and review identities using the [key lifecycle guide](KEY_LIFECYCLE.md). Verify fingerprints out of band. Keep private keys off the reading service.
+2. Use synthetic fixtures and compare pages, signs, units, fields, tables and attachments. Require a strict pass plus visual review. Missing text, recognized mixed images and OCR put content on hold. A text comparison can pass with missing values. See [reader qualification](READER_QUALIFICATION.md).
+3. Have a second operator [sign a whole-file checkpoint](CHECKPOINTS.md). Retain its registry and current digest in independent storage. Hold any re-save, edit, note or trust change pending re-verification.
+4. Run the [attended MCP configuration](CONNECT_YOUR_AI.md) with read-only inputs, independent publisher and reviewer lists, and a pinned registry. Require confirmation for each request and enforce network isolation outside AIDF. Legacy digest-only approval lists lack the reviewer signature and independent pin.
+5. On revocation, stop the reader, isolate affected copies, update public key stores and review records, and verify known-good recovery before restart. Test both rejected and accepted files. The [installed-package drill](../tests/check_pilot.py) exercises these steps with isolated synthetic identities. Actual two-person approval and off-host restoration remain operator exercises.
 
 ## Evidence required for release
 

@@ -36,21 +36,17 @@ aidf batch report ~/Documents/AIDF/Contracts
 
 ## 2. Persistent Organization Signing Keys
 
-By default (if no key is configured), AIDF creates an ephemeral keypair per operation for zero-setup demos. For real signing identity:
+An unconfigured authoring process can generate a temporary key. Configure a dedicated signing identity and keep the private key off the reading service. The [key lifecycle guide](KEY_LIFECYCLE.md) covers independent enrollment, migration, rotation, revocation and recovery.
 
 ```bash
-# Create an encrypted, persistent PQ-hybrid signing key (saved with 0600 permissions)
+# Enter a nonempty passphrase at the prompt or inject AIDF_KEY_PASSPHRASE beforehand.
 aidf keygen --label "Acme Legal Dept"
 
-# Point CLI, batch, MCP, and viewer at your key
+# Configure the signing process only.
 export AIDF_KEY_FILE="$HOME/.config/aidf/signing_key.json"
-# Inject AIDF_KEY_PASSPHRASE through the signing process's secret manager.
-
-# Or pass explicitly when starting the viewer
-aidf serve --docs-dir ~/Documents/AIDF --key-file ~/.config/aidf/signing_key.json
 ```
 
-A public identity bundle (`*.pub.json`) is saved alongside the encrypted private key so partners can verify your signer identity without ever seeing secret keys.
+Confirm the key generation output reports encryption. A private file with restrictive permissions can still contain plaintext. Provision only the public identity bundle (`*.pub.json`) to the reader and verify its fingerprint independently before enrollment.
 
 ---
 
@@ -169,3 +165,22 @@ uv run --no-project --python 3.12 --with 'moto[kms]==5.2.7' \
 ```
 
 This test exercises boto3 and the AWS adapter against an in-process Moto emulator. It uses a temporary home directory and dummy credentials, blocks DNS and socket connections, creates two disposable keys, and verifies byte-for-byte recovery before and after rotating the wrapping key. It also confirms the old key is rejected for the new document. No AWS account is required.
+
+### Custody qualification
+
+Use the combined drill to record results from the checkout. The command writes JSON to standard output and per-test diagnostics to standard error. A failed or skipped check returns a nonzero status. For the base drill without Moto, run `PYTHONPATH=. python3 tests/check_custody.py`.
+
+```bash
+PYTHONPATH=. uv run --no-project --python 3.12 --with 'moto[kms]==5.2.7' \
+  python tests/check_custody.py --moto > custody-local.json
+```
+
+| Component | Local evidence | Remaining qualification |
+|---|---|---|
+| Signing identities | Temporary keys, encrypted backup restoration, changed trust decisions and failed writes | Independent issuance, off-host restoration, operator authorization, loss of a real signing environment |
+| AWS KMS | Local failure simulator and optional in-process boto3 exercise | Actual key policy and role enforcement, regional service failure and provider audit events |
+| Google Cloud KMS | A test double checks request fields and additional authenticated data | SDK calls against an approved tenant, key versions and denied roles |
+| Azure Key Vault | A test double checks versioned key configuration and wrapping request fields | SDK and credential behavior, service-side algorithm support and key disabling |
+| Vault Transit | A test double checks the selected endpoint binding, mount, key name and request fields | Authentication, namespace and mount policy, token expiry and server audit delivery |
+
+For each intended service, run a separately authorized test with synthetic documents. Record the build identifier, test environment, role, nonsecret key reference, expected and actual decisions, service event identifiers and elapsed recovery time. Check a prohibited role, unavailable service, retired key and verified replacement. Keep both the redacted result and a reference to the independently collected service logs. Record where plaintext content keys exist. A provider probe or passing local report alone leaves live service and hardware qualification open.

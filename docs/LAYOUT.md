@@ -59,6 +59,7 @@ for node in doc.semantic["nodes"]:
 | `page`, `bbox` | Zero-based page number and box in the generated AIDF data view |
 | `pages_without_text` | One-based source pages still missing extracted text |
 | `ocr_pages` | One-based source pages on which OCR was attempted |
+| `mixed_content_pages` | One-based pages with selectable text and an image object. Review the image separately for omitted text. |
 
 Extraction status describes **page coverage only**. `complete` means every source page produced at least one region. `partial` means some pages produced no regions. `no_text` means no page produced a region. Strict verification flags missing pages and OCR for review. Source coordinates describe the original extraction. Later text edits can diverge from the cited area.
 
@@ -77,3 +78,9 @@ python -m unittest discover -s tests -p check_layout_pdfkit.py -v
 The synthetic native fixture has 10 labeled text regions across three pages, including two aligned columns and a blank middle page. The image-only invoice contains two labeled lines. Each label specifies expected text, page and a text origin. The benchmark measures exact page-and-text recall and precision, lower-left box location within six PDF units of the labeled origin on each axis, page coverage and page-specific numeric token counts. Its exit code is nonzero on any mismatch or failed signed-source verification.
 
 An isolated run with Python 3.12, pypdfium2 5.16.1, tesserocr 2.13.0 and Pillow 12.3.0 matched 10/10 native regions and 2/2 OCR lines, with all 6 numeric tokens and all 12 origin checks passing. PDFKit also matched the original and wrapped three-page fixture for text, geometry and pixel values at 144 dpi. These are regression checks on synthetic examples. Measure accuracy on a representative labeled corpus before choosing deployment thresholds.
+
+## Versioned corpus
+
+The [v1 corpus and reader checks](READER_QUALIFICATION.md) compare both extraction paths on eight controlled documents. The default matched 42 of 54 phrases. Layout with English OCR matched 52. Both missed the invoice number and total in a raster image below selectable text even though the visual consistency check passed. Both read the two columns in the wrong order. See the [per-document misses](evidence/fidelity-v1.json).
+
+The mixed-content warning is conservative. A logo can trigger it. PDFium object traversal can miss image-like content drawn as vector paths or in deeply nested forms. Even a page with no warning needs review when missing text could change a decision.

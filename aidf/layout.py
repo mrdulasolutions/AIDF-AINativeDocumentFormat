@@ -103,7 +103,7 @@ def extract_layout(
     if len(data) > 64 * 1024 * 1024:
         raise ValueError("PDF layout input exceeds 64 MiB.")
     pages = []
-    missing, attempted = [], []
+    missing, attempted, mixed = [], [], []
     chars = regions = 0
     # Initialize explicitly even on text-only documents so a missing OCR model
     # cannot silently pass a deployment smoke test.
@@ -115,6 +115,10 @@ def extract_layout(
             for index in range(len(doc)):
                 with closing(doc[index]) as page:
                     blocks = _native_regions(page, _MAX_REGIONS - regions, _MAX_CHARACTERS - chars)
+                    # Text may be only a header over a scanned page. Report this
+                    # risk without duplicating native text via full-page OCR.
+                    if blocks and next(page.get_objects(filter=[pdfium.raw.FPDF_PAGEOBJ_IMAGE]), None) is not None:
+                        mixed.append(index + 1)
                     if not blocks and engine is not None:
                         if len(attempted) >= _MAX_OCR_PAGES:
                             raise ValueError("PDF exceeds OCR page limit.")
@@ -139,6 +143,7 @@ def extract_layout(
         "page_count": len(pages),
         "pages_without_text": missing,
         "ocr_pages": attempted,
+        "mixed_content_pages": mixed,
         "region_count": regions,
     }
     if ocr:

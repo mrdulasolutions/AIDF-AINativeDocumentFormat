@@ -48,9 +48,13 @@ from .locking import get_lock_info, is_container_locked, lock_container, unlock_
 from .report import build_ai_report
 from .standards import build_c2pa_manifest, validate_pdfa4f
 from .visual_diff import check_visual_semantic_consistency
+from .checkpoint import approve_file, read_registry, verify_checkpoint
+from .trust import key_fingerprint, manage_trust_store, signer_key_status
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 __all__ = [
+    "approve_file", "read_registry", "verify_checkpoint",
+    "key_fingerprint", "manage_trust_store", "signer_key_status",
     "AIDFContainer",
     "DocumentBuilder",
     "create_document",

@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
-from pypdf import PdfReader
+from pypdf import PdfReader, PdfWriter
 
 from aidf import convert_bytes_to_aidf, load_container, lock_container, verify_container
 from aidf.pdf_engine import PageCanvas, write_hybrid_pdf
@@ -16,6 +16,27 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class FormatTests(unittest.TestCase):
+    def test_preserve_attachments_and_named_destinations(self):
+        source = PdfWriter()
+        source.add_blank_page(width=400, height=500)
+        source.add_named_destination("Start", 0)
+        source.add_attachment("stock.csv", b"item,count\npencils,74\n")
+        stream = io.BytesIO()
+        source.write(stream)
+        raw = stream.getvalue()
+        wrapped = convert_bytes_to_aidf(raw, "report.pdf")
+        self.assertTrue(wrapped.pdf_bytes.startswith(raw))
+        self.assertTrue(verify_container(load_container(wrapped.pdf_bytes))["valid"])
+        reader = PdfReader(io.BytesIO(wrapped.pdf_bytes), strict=True)
+        self.assertEqual(reader.attachments["stock.csv"], [b"item,count\npencils,74\n"])
+        self.assertIn("Start", reader.named_destinations)
+        self.assertIn("aidf/manifest.json", reader.attachments)
+        source.add_attachment("aidf/manifest.json", b"reserved")
+        second = io.BytesIO()
+        source.write(second)
+        with self.assertRaises(ValueError):
+            convert_bytes_to_aidf(second.getvalue(), "collision.pdf")
+
     def test_pdf_pages_and_associated_files(self):
         validators = {}
         for path in (ROOT / "schemas").glob("*.schema.json"):

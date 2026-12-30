@@ -148,6 +148,19 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     try:
         c = load_container(args.file)
         report = verify_container(c, trusted_keys=args.trusted_keys)
+        if args.approved_files or args.checkpoint_root or args.checkpoint_keys:
+            from .checkpoint import read_registry, verify_checkpoint
+            if not all((args.approved_files, args.checkpoint_root, args.checkpoint_keys, args.trusted_keys)):
+                raise ValueError("Checkpoint verification needs --trusted-keys, --approved-files, "
+                                 "--checkpoint-keys and --checkpoint-root.")
+            name = Path(args.file).name
+            record = read_registry(args.approved_files, args.checkpoint_root).get(name, {})
+            result = verify_checkpoint(c, record, args.checkpoint_keys, filename=name)
+            report["checkpoint"] = result
+            if not result["valid"]:
+                report["review_reasons"].append("checkpoint_invalid")
+                report["strict_valid"] = report["valid"] = False
+            args.strict = True
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
         if args.json:
             print(json.dumps({"valid": False, "strict_valid": False, "error": str(exc)}))
@@ -159,7 +172,9 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         print(json.dumps(report, indent=2))
         return 0 if passed else 1
 
-    print(f"Verification ({report['scope']}): {'PASS' if report['valid'] else 'FAIL'}")
+    print(f"Verification ({report['scope']}): {'PASS' if passed else 'FAIL'}")
+    if "checkpoint" in report:
+        print("  Reviewed PDF bytes:", "PASS" if report["checkpoint"]["valid"] else "FAIL")
     print(f"  Source PDF prefix: {report['source_pdf_status']}")
     if report["extraction"]:
         print(f"  Text extraction:   {report['extraction']['status']}")
@@ -461,6 +476,28 @@ def _cmd_state_add(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_checkpoint(args: argparse.Namespace) -> int:
+    import os
+    from .checkpoint import approve_file
+    from .crypto import load_hybrid_keypair
+
+    reviewer = load_hybrid_keypair(args.reviewer_key, passphrase=os.getenv("AIDF_KEY_PASSPHRASE"))
+    summary = approve_file(args.file, args.output, reviewer=reviewer, trusted_keys=args.trusted_keys,
+                           checkpoint_keys=args.checkpoint_keys, reviewed_sha256=args.reviewed_sha256,
+                           previous=args.previous, checkpoint_root=args.checkpoint_root)
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
+def _cmd_trust(args: argparse.Namespace) -> int:
+    from .trust import manage_trust_store
+
+    result = manage_trust_store(args.store, args.action, public_key=args.public_key,
+                                fingerprint=args.fingerprint, label=args.label)
+    print(json.dumps(result, indent=2))
+    return 0
+
+
 def _cmd_mcp(args: argparse.Namespace) -> int:
     if args.read_only:
         docs_dir = Path(args.docs_dir or DEFAULT_DOCS_DIR).expanduser().resolve()
@@ -469,7 +506,9 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
     else:
         docs_dir = _init_docs_dir(args.docs_dir)
     return run_stdio_server(docs_dir, read_only=args.read_only, trusted_keys=args.trusted_keys,
-                            approved_files=args.approved_files, semantic_model=args.semantic_model)
+                            approved_files=args.approved_files, semantic_model=args.semantic_model,
+                            attended=args.attended, checkpoint_keys=args.checkpoint_keys,
+                            checkpoint_root=args.checkpoint_root)
 
 
 MAX_REQUEST_BYTES = 100 * 1024 * 1024  # 100 MB safety cap
@@ -1067,7 +1106,29 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ver.add_argument("--trusted-keys", default=None, help="JSON file with trusted signer public keys (separates intact vs trusted_signer)")
     p_ver.add_argument("--json", action="store_true")
     p_ver.add_argument("--strict", action="store_true", help="Require --trusted-keys, verified metadata and no review flags")
+    p_ver.add_argument("--approved-files", type=Path, help="Verify signed whole-file approval and require strict checks")
+    p_ver.add_argument("--checkpoint-keys", type=Path, help="Operator-pinned reviewer public keys")
+    p_ver.add_argument("--checkpoint-root", help="Independently stored SHA-256 of the approval registry")
     p_ver.set_defaults(func=_cmd_verify)
+
+    p_cp = sub.add_parser("checkpoint", help="Sign an exact, human-reviewed PDF into a new external registry")
+    p_cp.add_argument("file", type=Path)
+    p_cp.add_argument("--reviewed-sha256", required=True, help="Digest recorded during review of the final PDF")
+    p_cp.add_argument("--trusted-keys", type=Path, required=True, help="Publisher allowlist")
+    p_cp.add_argument("--checkpoint-keys", type=Path, required=True, help="Reviewer allowlist")
+    p_cp.add_argument("--reviewer-key", type=Path, required=True, help="Separate private key on the review station")
+    p_cp.add_argument("--previous", type=Path, help="Prior approval registry to extend")
+    p_cp.add_argument("--checkpoint-root", help="Independently recorded root of --previous")
+    p_cp.add_argument("-o", "--output", type=Path, required=True, help="New registry outside the PDF directory")
+    p_cp.set_defaults(func=_cmd_checkpoint)
+
+    p_trust = sub.add_parser("trust", help="Inspect or update an operator-owned public key store")
+    p_trust.add_argument("action", choices=("inspect", "add", "rotate", "revoke"))
+    p_trust.add_argument("--store", type=Path, required=True)
+    p_trust.add_argument("--public-key", type=Path, help="Public hybrid key for add or rotate")
+    p_trust.add_argument("--fingerprint", help="Existing key to retire for revoke or rotate")
+    p_trust.add_argument("--label")
+    p_trust.set_defaults(func=_cmd_trust)
 
     p_clm = sub.add_parser("claims", help="Evaluate computable assertions")
     p_clm.add_argument("file")
@@ -1184,7 +1245,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_mcp.add_argument("--docs-dir", default=None)
     p_mcp.add_argument("--read-only", action="store_true", help="Disable tools that write files")
     p_mcp.add_argument("--trusted-keys", help="Require a signer on this administrator-supplied allowlist for content access")
-    p_mcp.add_argument("--approved-files", type=Path, help="Require strict verification plus a reviewed filename-to-SHA256 JSON list")
+    p_mcp.add_argument("--approved-files", type=Path, help="Use signed checkpoints in attended mode or legacy digest approvals")
+    p_mcp.add_argument("--attended", action="store_true", help="Restrict to reviewed queries with a supervising host")
+    p_mcp.add_argument("--checkpoint-keys", type=Path, help="Pinned reviewer public keys for attended mode")
+    p_mcp.add_argument("--checkpoint-root", help="Independently stored approval registry SHA-256")
     p_mcp.add_argument("--semantic-model", type=Path, help="Local MiniLM model for aidf_query")
     p_mcp.set_defaults(func=_cmd_mcp)
 

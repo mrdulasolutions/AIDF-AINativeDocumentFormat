@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from aidf.embeddings import build_retrieval_index, hybrid_search
 from aidf.semantic_search import MAX_CHUNKS, MODEL_SHA256, SemanticIndex, semantic_search
-from benchmarks.retrieval import corpus, evaluate
+from benchmarks.retrieval import corpus, evaluate, gate_failures
 
 
 MODEL_DIR = os.environ.get("AIDF_TEST_SEMANTIC_MODEL")
@@ -67,8 +67,11 @@ class SearchTests(unittest.TestCase):
         labels, index, _ = corpus()
         self.assertNotIn("source_page", index["chunks"][0])
         scores = evaluate(labels, lambda q: hybrid_search(index, q, top_k=3))
-        self.assertEqual(scores["exact"]["recall_at_1"], 1.0)
-        self.assertEqual(scores["unrelated"]["rejection_rate"], 1.0)
+        report = {"passages": len(index["chunks"]), "default": scores}
+        self.assertEqual(gate_failures(report, semantic=False), [])
+        self.assertTrue(gate_failures(report, semantic=True))
+        scores["paraphrase"]["recall_at_1"] = 0
+        self.assertTrue(gate_failures(report, semantic=False))
 
     @unittest.skipUnless(MODEL_DIR, "Set AIDF_TEST_SEMANTIC_MODEL for real local MiniLM inference")
     def test_real_model_retrieval_and_metadata(self):
@@ -94,7 +97,8 @@ class SearchTests(unittest.TestCase):
         labels, index, _ = corpus()
         model = SemanticIndex(index, model_dir=MODEL_DIR)
         scores = evaluate(labels, lambda q: model.search(q, top_k=3))
-        self.assertEqual(scores["exact"]["recall_at_1"], 1.0)
-        self.assertGreaterEqual(scores["paraphrase"]["recall_at_1"], 0.75)
-        self.assertGreaterEqual(scores["paraphrase"]["recall_at_3"], 0.80)
-        self.assertEqual(scores["unrelated"]["rejection_rate"], 1.0)
+        report = {"passages": len(index["chunks"]), "semantic": scores,
+                  "default": evaluate(labels, lambda q: hybrid_search(index, q, top_k=3))}
+        self.assertEqual(gate_failures(report, semantic=True), [])
+        scores["paraphrase"]["recall_at_3"] = 0.75
+        self.assertTrue(gate_failures(report, semantic=True))

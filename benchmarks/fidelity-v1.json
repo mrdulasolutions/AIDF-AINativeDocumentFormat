@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "units": "PDF points from bottom left; each row is x, baseline, expected text, optional raster marker. Reading order is list order.",
+  "cases": {
+    "columns": [
+      [[50,730,"Quarterly update"],[50,670,"Northern division"],[50,640,"Orders increased 15%"],[50,610,"Returns fell 2%"],[50,580,"Margin was 31%"],[330,670,"Southern division"],[330,640,"Orders fell 15%"],[330,610,"Returns rose 2%"],[330,580,"Margin was 19%"]],
+      [[50,735,"Appendix A"],[50,660,"Revised 2025 estimates"],[50,610,"Revenue USD 1500"]]
+    ],
+    "table": [
+      [[52,720,"Product"],[220,720,"Units"],[335,720,"Amount"],[472,720,"Tax"],
+       [52,680,"Green tea"],[220,680,"3"],[335,680,"6.00"],[472,680,"0.60"],
+       [52,640,"Coffee"],[220,640,"2"],[335,640,"12.00"],[472,640,"1.20"],
+       [52,600,"Credit"],[220,600,"1"],[335,600,"-2.00"],[472,600,"-0.20"],
+       [52,560,"Total"],[220,560,"6"],[335,560,"16.00"],[472,560,"1.60"]]
+    ],
+    "scan": [
+      [[48,720,"Invoice 7514","image"],[48,650,"Amount USD 170.50","image"],[48,590,"Payment due 15 July","image"]],
+      [[48,720,"Delivery note 3390","image"],[48,650,"Balance USD 0.00","image"],[48,590,"Box number 28","image"]]
+    ],
+    "mixed": [
+      [[48,735,"Receipt for order from Central Bakery dated August 19"],[48,680,"Payment in US dollars includes state and local tax"],[48,580,"Invoice number 4930","image"],[48,500,"Total USD 190.00","image"]]
+    ],
+    "non_latin": [
+      [[50,715,"Αθήνα Ελλάδα"],[50,665,"Τιμή 35 ευρώ"],[50,615,"Київ Україна"],[50,565,"Вартість 120 гривень"]]
+    ],
+    "attachment": [
+      [[50,720,"Inventory 338"],[50,680,"Stock data attached"],[50,640,"Pencils 74"]]
+    ],
+    "incremental": [
+      [[50,720,"Revision two"],[50,680,"Updated line 48"]]
+    ],
+    "signed": [
+      [[50,720,"Approval of purchase"],[50,675,"Reference 4480"],[50,630,"Authorized total 140.00"]]
+    ]
+  }
+}

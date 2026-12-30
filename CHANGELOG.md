@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 — supervised beta
+
+- Added external review signatures over finished PDF bytes, ledger and event heads. Attended MCP requires a separate registry pin, verifies author and reviewer trust, restricts tools, and reuses a single authorized semantic index.
+- Added hybrid public key enrollment, retirement, rotation, revocation and a simulated recovery drill. The bundled demo identities cannot establish trust.
+- Preserved supported source attachments and named destinations using the optional PDF extra. Added a mixed-image review hold and [versioned fidelity and reader trials](docs/READER_QUALIFICATION.md).
+- Added hosted package installation and SHA-256 checks. This beta remains restricted to isolated test data pending [independent review](docs/INDEPENDENT_REVIEW.md).
 
 - The SDK now packs JavaScript and TypeScript declarations. A clean consumer imports `@aidf/core` and verifies and searches the Atlas example in CI.
 

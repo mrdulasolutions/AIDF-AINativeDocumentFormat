@@ -1,16 +1,15 @@
 # AIDF pilot evidence and release decisions
 
-**Decision for the current checkout — internal rehearsal with synthetic or individually reviewed documents.** The code is based on `79f83ff` and retains 0.4.0 beta package metadata. Identify a test build by its SHA-256 digest. The version targets below describe work in this checkout. No target has been released.
+**0.5.0 is a beta release for isolated test documents.** Keep untrusted intake disabled pending [external review](INDEPENDENT_REVIEW.md). Configure agents for attended use only. The table separates evidence from later release targets.
 
-## What passed locally
-
-| Target | Evidence | What still blocks the release |
+| Area | Local evidence | Remaining qualification |
 |---|---|---|
-| v0.5 | A clean installation created a signed wrap and admitted a reviewed copy. The read-only service rejected edits, a subsequent note outside the signed core, and a revoked signer. Restoring the reviewed bytes and trust restored access. | Exercise the [intake procedure](PRODUCTION_READINESS.md) with a second operator in an isolated environment, including off-host backups and rollback. Obtain a review of parser limits and key handling. |
-| v0.6 | [Layout measurements](evidence/layout.json) matched 10 native regions on three pages and two OCR lines on one image. All six numeric tokens matched. All 12 origins were within six PDF units on each axis. | Label a separate sample of customer layouts, languages, scans, rotations and tables. Measure omissions, field errors, reading order and reviewer corrections by class. |
-| v0.7 | [Retrieval measurements](evidence/retrieval.json) on 18 English hotel passages put the right answer first for 9/12 paraphrases with MiniLM and 1/12 by default. Both scored 12/12 for exact questions and rejected 6/6 unrelated questions. MiniLM missed airport transport, breakfast and checkout at rank one. | Set recall, false-hit, memory and latency targets before blind testing with representative queries. The model currently re-encodes eligible chunks on every request. |
-| v0.8 | [Managed lock tests](../tests/test_custody.py) cover signer trust, provider and context matching, failure handling and rotation. The [network-blocked AWS emulator](../tests/check_kms_emulator.py) exercised boto3, two keys and exact recovery. Independent format readers produced the negative results below. | Exercise each advertised provider against an authorized test tenant. Capture roles, denials, service logs, outages, rotation and recovery. Signing remains local. Require positive and negative external validation fixtures before making any standards claim. |
-| v1.0 | Local compatibility tests compared PDFKit page geometry, text and pixels at 144 dpi on three pages. Chromium 159 and WebKit 27.2 opened the installed viewer, checked signer status and searched Atlas. | Independent audit and retest, real desktop and mobile reader matrix, supervised deployment, incident response and evidence of recovery under operational load. |
+| 0.5 review controls | Three installed-wheel drills. The reviewer signs the complete file and ledger checkpoint. New tests reject a changed note, a different history, a stale registry, same-key approval and revoked keys. | Independent review of reader, parser, writes, signatures and key handling. A real second operator and off-host recovery. |
+| 0.6 extraction | [Eight fixtures](READER_QUALIFICATION.md) with 54 phrases on ten synthetic pages. Default extraction found 42, layout with OCR found 52. Both missed two raster values on a mixed page and interleaved columns. | Cleared representative documents, actual table semantics, page order and critical value accuracy. |
+| 0.7 search | [Labeled retrieval](evidence/retrieval.json) ranked 9/12 paraphrases first with MiniLM and 1/12 by default. Both matched 12/12 exact questions and rejected 6/6 unrelated questions. Repeated attended calls reuse one authorized index. | Workload-specific holdout queries, throughput and memory limits, per-host human consent and egress controls. |
+| 0.8 custody | [Local custody checks](evidence/custody.json) exercised key lifecycle, provider doubles and a network-blocked AWS emulator. Signing remains local. | Live least-privilege access, audit records, provider failures, actual hardware boundaries and independent positive standards fixtures. |
+| Reader compatibility | Chrome's native download retained all eight test copies. PDFKit and pypdf rewrites preserved pixels and attachment identity but each broke source binding in all eight. | Actual Preview and Acrobat Save As, edited Chrome saves and mobile workflows. |
+| 1.0 operations | Workflow checks include installed Python and JavaScript consumers, strict verification, approval revocation and restore. | External audit and retest, monitored deployment, incident response and independently observed recovery. |
 
 ### Independent format results
 
@@ -22,7 +21,7 @@ The bundled `examples/atlas_report_2026.aidf.pdf` has SHA-256 `d6fab718bfe220e31
 
 ### Reproduce
 
-Local runs used Apple silicon and Node.js 24. Python 3.9, 3.12 and 3.14 passed the core suite with eight optional tests skipped per run. Python 3.12 ran all 68 tests with the optional engines enabled. A clean consumer compiled against the packed SDK declarations, imported its JavaScript and verified and searched Atlas. The viewer and SDK agreed on the shared verification fixtures. Both workflows passed local lint checks. Hosted CI has not run on these changes.
+Local Python 3.12 runs with all optional engines passed 88 tests. The versioned fidelity, browser, PDFKit, provider and standards checks are separate from that count. See the [CI runs](https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat/actions/workflows/ci.yml) for hosted results by commit. Require a complete green matrix and verify SHA256SUMS for the exact published artifacts.
 
 Run the [core checks](../CONTRIBUTING.md). The [normal workflow](../.github/workflows/ci.yml) also installs a wheel in a clean environment and runs the drill. The [manual workflow](../.github/workflows/release-checks.yml) provisions optional model files, runs the benchmarks and browser tests, and checks PDFKit on macOS. It never contacts a live key provider. For local reproduction, follow [layout setup](LAYOUT.md) and [retrieval setup](RETRIEVAL.md), then run the following in the checkout with Python 3.12 and Node 24.
 

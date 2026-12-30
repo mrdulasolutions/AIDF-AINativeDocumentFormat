@@ -69,5 +69,16 @@
       "rejection_rate": 1.0,
       "false_hits": []
     }
+  },
+  "mcp_latency": {
+    "attended": true,
+    "chunks": 18,
+    "cold_ms": 138.73,
+    "warm_median_ms": 37.69,
+    "warm_queries": 11
+  },
+  "gate": {
+    "checked": true,
+    "failures": []
   }
 }

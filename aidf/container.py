@@ -1092,8 +1092,12 @@ def verify_container(container: AIDFContainer, trusted_keys: Any = None) -> Dict
     checks["signed_at"] = sig.get("signed_at")
 
     # Separate signer trust from cryptographic integrity!
+    from .trust import key_fingerprint, signer_key_status
+    tk_list = load_trusted_keys(trusted_keys) if trusted_keys is not None else None
+    checks["signer_key_status"] = signer_key_status(sig, tk_list)
+    checks["signer_fingerprint"] = (None if checks["signer_key_status"] == "invalid"
+                                    else key_fingerprint(sig))
     if trusted_keys is not None:
-        tk_list = load_trusted_keys(trusted_keys)
         matched = match_trusted_signer(sig, tk_list)
         if is_locked:
             checks["trusted_signer"] = False
@@ -1208,6 +1212,9 @@ def verify_container(container: AIDFContainer, trusted_keys: Any = None) -> Dict
             review.append("pages_without_text")
         if (checks["extraction"] or {}).get("ocr_pages"):
             review.append("ocr_requires_review")
+        if ((checks["extraction"] or {}).get("mixed_content_pages")
+                or (checks["extraction"] or {}).get("image_marker")):
+            review.append("image_content_requires_review")
         if checks["visual_semantic_check"]["consistent"] is not True:
             review.append("text_comparison_inconclusive_or_failed")
         if checks["claims"]["skipped"]:
