@@ -74,9 +74,11 @@ def measure(use_pdfkit):
             doc.save(folder / "wrapped.pdf")
             (folder / "pypdf.pdf").write_bytes(rewrite(doc.pdf_bytes))
         if use_pdfkit:
-            for folder, result in pdfkit(folders):
-                if not all(result.values()):
-                    raise ValueError(f"PDFKit rendering changed in {folder.name}")
+            observations = {folder.name: result for folder, result in pdfkit(folders)}
+            errors = {name: row for name, row in observations.items() if not all(row.values())}
+            if errors:
+                raise ValueError(f"PDFKit rendering changed: {errors}")
+            report["pdfkit_rendering"] = observations
         for engine in (["pypdf", "pdfkit"] if use_pdfkit else ["pypdf"]):
             rows = {folder.name: exercise(folder, engine, publisher, reviewer) for folder in folders}
             report["engines"][engine] = rows

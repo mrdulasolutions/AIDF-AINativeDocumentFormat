@@ -12,7 +12,7 @@ func openDocument(_ url: URL) throws -> PDFDocument {
     return doc
 }
 
-func render(_ doc: PDFDocument) throws -> [String] {
+func render(_ doc: PDFDocument) throws -> [Data] {
     return try (0..<doc.pageCount).map { i in
         guard let page = doc.page(at: i),
               page.bounds(for: .mediaBox) == CGRect(x: 0, y: 0, width: 612, height: 792)
@@ -31,7 +31,32 @@ func render(_ doc: PDFDocument) throws -> [String] {
         guard let pixels = ctx.data else { throw FixtureError.renderFailed }
         let data = Data(bytes: pixels, count: ctx.bytesPerRow * height)
         guard data.contains(where: { $0 < 245 }) else { throw FixtureError.renderFailed }
-        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        return data
+    }
+}
+
+func hashes(_ pages: [Data]) -> [String] {
+    pages.map { data in SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+}
+
+// Summarize any pixel delta without writing images or extracted text to the log.
+func diagnose(_ label: String, _ original: [Data], _ actual: [Data], _ doc: PDFDocument) throws {
+    guard original != actual else { return }
+    let repeated = try render(doc)
+    print("\(label) pages=\(actual.count)/\(original.count) repeatStable=\(actual == repeated)")
+    for (index, pair) in zip(original, actual).enumerated() where pair.0 != pair.1 {
+        let left = [UInt8](pair.0), right = [UInt8](pair.1)
+        var changed = 0, peak = 0, minX = 1224, minY = 1584, maxX = 0, maxY = 0
+        for i in stride(from: 0, to: left.count, by: 4) {
+            if left[i] == right[i] && left[i+1] == right[i+1] &&
+               left[i+2] == right[i+2] && left[i+3] == right[i+3] { continue }
+            let x = i / 4 % 1224, y = i / 4 / 1224
+            minX = min(minX, x); minY = min(minY, y)
+            maxX = max(maxX, x); maxY = max(maxY, y)
+            changed += 1
+            for k in i..<(i + 4) { peak = max(peak, abs(Int(left[k]) - Int(right[k]))) }
+        }
+        print("\(label) page=\(index + 1) pixels=\(changed) peak=\(peak) bounds=\(minX),\(minY)-\(maxX),\(maxY)")
     }
 }
 
@@ -41,8 +66,11 @@ for path in CommandLine.arguments.dropFirst() {
     let wrapper = try openDocument(dir.appendingPathComponent("wrapped.pdf"))
     let destination = dir.appendingPathComponent("pdfkit.pdf")
     let before = try render(source), after = try render(wrapper)
+    try diagnose("\(dir.lastPathComponent) wrap", before, after, wrapper)
     guard wrapper.write(to: destination) else { throw FixtureError.saveFailed }
-    let saved = try render(openDocument(destination))
-    let report = ["source": before, "wrapped": after, "resaved": saved]
+    let reopened = try openDocument(destination)
+    let saved = try render(reopened)
+    try diagnose("\(dir.lastPathComponent) save", before, saved, reopened)
+    let report = ["source": hashes(before), "wrapped": hashes(after), "resaved": hashes(saved)]
     try JSONEncoder().encode(report).write(to: dir.appendingPathComponent("pdfkit.json"))
 }
