@@ -6,8 +6,8 @@
   "engines": {
     "pypdf": {
       "columns": {
-        "reference_sha256": "bd91afbcc36a36abc404b4ad4891cc9c094ca59fee3143e21cadfcb7b1833394",
-        "file_sha256": "af65d6c77a48fc6df7559a9cacae479fdb6a8c79ab664d087b9820109b522b09",
+        "reference_sha256": "cadc16d8eebbfdb46b8a76136b811f7d89a01a9d8adc5f6190496e9f1b0cc33f",
+        "file_sha256": "7e78cd78761ee10cd8942f5bd609a56416da1671afa298930e7a9efd7f1acb21",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -24,11 +24,12 @@
         "strict_valid": false,
         "render_match": true,
         "pages": 2,
-        "reapproved": true
+        "reapproved": true,
+        "approved_copy": true
       },
       "table": {
-        "reference_sha256": "344569b9fce7bdad79594e1b72fceb3e9e981d603414d509fb5639d7cecb8a2c",
-        "file_sha256": "3db9243f19646664f71d1d35c3942b0b9189c4a683e08fbc9acec09c6adb4e19",
+        "reference_sha256": "ab8db5df6e4b679adf5a604f38ce9fd8b0779860b7e23a31a1fb0f1444240325",
+        "file_sha256": "a381ffca35946a394a565041b594fe2e60d21045e80e3cae52f26561141c70fd",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -45,11 +46,12 @@
         "strict_valid": false,
         "render_match": true,
         "pages": 1,
-        "reapproved": true
+        "reapproved": true,
+        "approved_copy": true
       },
       "scan": {
-        "reference_sha256": "141d65050e8aae7ac57c2ae0345006b7c33dd0cce62165c753fa72001274bc6b",
-        "file_sha256": "b19a91b25662c14ade39022f829f8d20ca85eb94570215b25880827e28f1fe22",
+        "reference_sha256": "b75dba8b2bfca0807a7d31d7ddfb48b7b1868c948290f021a6fe837fee36a365",
+        "file_sha256": "06341e5e4b27620822c24b61385d4e82add4ec564352ea0c3b0561f92c164a05",
         "status": "hold",
         "review_reasons": [
           "reference_requires_strict_review",
@@ -73,11 +75,12 @@
         "strict_valid": false,
         "render_match": true,
         "pages": 2,
-        "reapproved": false
+        "reapproved": false,
+        "approved_copy": false
       },
       "mixed": {
-        "reference_sha256": "28ffc686602fd336b9982ba76616df771b59dba038efc6f4a0048bf018e8330a",
-        "file_sha256": "b3a9521178e2829d8226395c1318130a5ad08fca6eb07a73bc5c077e8d0738f5",
+        "reference_sha256": "cf46b2c7d66f17242a865e6ce967808c4c4b2319841b23e3b16afe34a1de77ca",
+        "file_sha256": "98b1208c713c49608333ce84bd7ea165ce68d34e53cd491a1021215fc3f8a8f9",
         "status": "hold",
         "review_reasons": [
           "reference_requires_strict_review",
@@ -99,11 +102,12 @@
         "strict_valid": false,
         "render_match": true,
         "pages": 1,
-        "reapproved": false
+        "reapproved": false,
+        "approved_copy": false
       },
       "non_latin": {
-        "reference_sha256": "72ff8a6f884604fb3c78e407504a444a816b8ad7a815d02c3835a93c125f852b",
-        "file_sha256": "784b534169bf8390be65d0476d82b67ed828c07ccc7a6146fe56de2e0cc980ce",
+        "reference_sha256": "42181ccff37e87196c234da6d81b1275b8301d5df05d48fd9283a9088bdb1d02",
+        "file_sha256": "bbed1de986e42f5d975161c08800415194f51b8d6cdb3f0e4289904d542854b0",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -120,11 +124,12 @@
         "strict_valid": false,
         "render_match": true,
         "pages": 1,
-        "reapproved": true
+        "reapproved": true,
+        "approved_copy": true
       },
       "attachment": {
-        "reference_sha256": "fb562c6277a0a8c8ff38f2ac6756800810c3165e8ef9c529e1e3d5915e582bdb",
-        "file_sha256": "82ee5d92543b25255cb365945c0afbe75905c53eb4ddbd46a801253fa7f58f54",
+        "reference_sha256": "40b3e673161b184ab28d6712e214e83f9abb5afa7cb3f086dffd9f1f08ea2ecf",
+        "file_sha256": "1e60024c942a01364ee258cb36145795bbd0df6f54bd6e44e3bd5dcce148cf18",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -141,11 +146,12 @@
         "strict_valid": false,
         "render_match": true,
         "pages": 1,
-        "reapproved": true
+        "reapproved": true,
+        "approved_copy": true
       },
       "incremental": {
-        "reference_sha256": "a1d72f62de81ffd96fa68308f13028131b935f0c1baf4076de45e3453b98d1bd",
-        "file_sha256": "548de4e82c729410e053020cc5adc0b47700e845aeed71aa9b8cdbffc7edf474",
+        "reference_sha256": "9d566edab9bb3891c6e506abefbc99429be772b0b668704275d8af7cf7b35575",
+        "file_sha256": "0ce3461b3bfbccb576c0bb61b984e5a883003f03d6aa49baf2d9f1d1591c5841",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -162,11 +168,12 @@
         "strict_valid": false,
         "render_match": true,
         "pages": 1,
-        "reapproved": true
+        "reapproved": true,
+        "approved_copy": true
       },
       "signed": {
-        "reference_sha256": "129cb19cdadde8e27458c6cc562341fb78b1540e7ae34f8bbd5ccc8b5eb2e1c3",
-        "file_sha256": "afcf182beb79824ef9ac3fc1df3f443c8b38ce499e554003329b82e12a06c161",
+        "reference_sha256": "9e55b31fd7dbc41285fe8b94fe6521f22b0845d245a3e9067c26ad5103a61030",
+        "file_sha256": "0bbeafb06d1a42b53eb70df7b6aa864bd7448266ae12a1acf6b32e6dcfc4c95b",
         "status": "hold",
         "review_reasons": [
           "pdf_signature_requires_separate_review",
@@ -186,13 +193,14 @@
         "strict_valid": false,
         "render_match": true,
         "pages": 1,
-        "reapproved": false
+        "reapproved": false,
+        "approved_copy": true
       }
     },
     "pdfkit": {
       "columns": {
-        "reference_sha256": "bd91afbcc36a36abc404b4ad4891cc9c094ca59fee3143e21cadfcb7b1833394",
-        "file_sha256": "6cc53fdd569c9f8b6aa7805b9ddf8ab696f17fd1343415705dc2492a0073b19c",
+        "reference_sha256": "cadc16d8eebbfdb46b8a76136b811f7d89a01a9d8adc5f6190496e9f1b0cc33f",
+        "file_sha256": "c194f8eb0dfcc0ab3a656b04fcee7b793b38fdddd2058ec76036ec745471924b",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -209,16 +217,17 @@
         "strict_valid": false,
         "render_match": true,
         "native": {
-          "report_sha256": "8c143bffd107fbec855aff78e9641a16f3cbbe158f7f66b22a2ee0b97ef79015",
+          "report_sha256": "0bcb7b846fcf119e0d2d2ec86a89857c5587f3b7e7deb326c268b5ce35a6f4f4",
           "match": true,
           "different_pages": []
         },
         "pages": 2,
-        "reapproved": true
+        "reapproved": true,
+        "approved_copy": true
       },
       "table": {
-        "reference_sha256": "344569b9fce7bdad79594e1b72fceb3e9e981d603414d509fb5639d7cecb8a2c",
-        "file_sha256": "912ebd968dbec87d5604562dca3b5e00bd61fc534c2da9a19a46328f2d5fdb62",
+        "reference_sha256": "ab8db5df6e4b679adf5a604f38ce9fd8b0779860b7e23a31a1fb0f1444240325",
+        "file_sha256": "ff3a93cb9edf4fe5968a3452b4d382d3a528094c4abbd3588b861bdc15162408",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -235,16 +244,17 @@
         "strict_valid": false,
         "render_match": true,
         "native": {
-          "report_sha256": "d9ec66d88dffa1ab2b4c330a7c28252a2cb1c1c0269bbb295c1c477e0abed999",
+          "report_sha256": "b8d231625e14d20a331db31b747b769727697720bac9c5b8e9483da4e77758d0",
           "match": true,
           "different_pages": []
         },
         "pages": 1,
-        "reapproved": true
+        "reapproved": true,
+        "approved_copy": true
       },
       "scan": {
-        "reference_sha256": "141d65050e8aae7ac57c2ae0345006b7c33dd0cce62165c753fa72001274bc6b",
-        "file_sha256": "b30a329f9f99f376f12add6b6c9fa5bbdb7feff1c01ac6b86fee28eea32ca55c",
+        "reference_sha256": "b75dba8b2bfca0807a7d31d7ddfb48b7b1868c948290f021a6fe837fee36a365",
+        "file_sha256": "02734ac4d5826f0e3ccae4805e2c3edc4aa9f9c730000ee6864a8db8e72a0ee2",
         "status": "hold",
         "review_reasons": [
           "reference_requires_strict_review",
@@ -268,16 +278,17 @@
         "strict_valid": false,
         "render_match": true,
         "native": {
-          "report_sha256": "923ace8fa811348e7b3a81c507c0b0936ca64cc23bf2576adee5b28f3eaa695a",
+          "report_sha256": "5a89f9bfd6469f191dcda07335e7271312bf278da7586641c8659ec3de34b92c",
           "match": true,
           "different_pages": []
         },
         "pages": 2,
-        "reapproved": false
+        "reapproved": false,
+        "approved_copy": false
       },
       "mixed": {
-        "reference_sha256": "28ffc686602fd336b9982ba76616df771b59dba038efc6f4a0048bf018e8330a",
-        "file_sha256": "a45819c0f153211818f41a52419454d04400fc00c0359b0d5d58944b63a84a29",
+        "reference_sha256": "cf46b2c7d66f17242a865e6ce967808c4c4b2319841b23e3b16afe34a1de77ca",
+        "file_sha256": "f3efabacac8af7684199e471f1a478a2357ec0310586dc4a726059a6ccbc51dd",
         "status": "hold",
         "review_reasons": [
           "reference_requires_strict_review",
@@ -299,16 +310,17 @@
         "strict_valid": false,
         "render_match": true,
         "native": {
-          "report_sha256": "6987d1489f06ac68d465d54faa1f501c2ebcbbeb701cad9a455d15cea4eb1b37",
+          "report_sha256": "3dfd3e5ce0953cb01dd8b750ecd830f4800113f023298e97ab8e711a68b41b56",
           "match": true,
           "different_pages": []
         },
         "pages": 1,
-        "reapproved": false
+        "reapproved": false,
+        "approved_copy": false
       },
       "non_latin": {
-        "reference_sha256": "72ff8a6f884604fb3c78e407504a444a816b8ad7a815d02c3835a93c125f852b",
-        "file_sha256": "db86b879f8eee7a7adc292abf42b9bb6dceede7b9fd7841543d4868673bf3b7f",
+        "reference_sha256": "42181ccff37e87196c234da6d81b1275b8301d5df05d48fd9283a9088bdb1d02",
+        "file_sha256": "54893c4817d956a98c4ffe568ec6cda5fd42d9c6b73e6a08553cfe4375eef7d1",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -325,16 +337,17 @@
         "strict_valid": false,
         "render_match": true,
         "native": {
-          "report_sha256": "701cce406b86fa5e93450f7f55e89b2a5197f07524152098a9a9eb20fb028961",
+          "report_sha256": "017777adb193ad59051399804ea85ade23ae2a7a24c24b85fdf878127d9fe462",
           "match": true,
           "different_pages": []
         },
         "pages": 1,
-        "reapproved": true
+        "reapproved": true,
+        "approved_copy": true
       },
       "attachment": {
-        "reference_sha256": "fb562c6277a0a8c8ff38f2ac6756800810c3165e8ef9c529e1e3d5915e582bdb",
-        "file_sha256": "849811528b2ac7b2d2df8d45db858bd43cc9bd400dfbdf9c9998135580d71981",
+        "reference_sha256": "40b3e673161b184ab28d6712e214e83f9abb5afa7cb3f086dffd9f1f08ea2ecf",
+        "file_sha256": "94b4d2ec61b1f23e90a67f19093dbca3feb339a36b0127d9fc88c01ea700f299",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -351,16 +364,17 @@
         "strict_valid": false,
         "render_match": true,
         "native": {
-          "report_sha256": "c66038b624d656074242d10100c98ac61bd6c2fa774108e14ec10b86646eb626",
+          "report_sha256": "31408a7b4edcbe87ad1741b0b1f37d78f030501f0eb64a50efee027999ceb87d",
           "match": true,
           "different_pages": []
         },
         "pages": 1,
-        "reapproved": true
+        "reapproved": true,
+        "approved_copy": true
       },
       "incremental": {
-        "reference_sha256": "a1d72f62de81ffd96fa68308f13028131b935f0c1baf4076de45e3453b98d1bd",
-        "file_sha256": "0477c3eb49172473ad68d63867241a2b91cd862731e2e2146ec836d2d5949910",
+        "reference_sha256": "9d566edab9bb3891c6e506abefbc99429be772b0b668704275d8af7cf7b35575",
+        "file_sha256": "66c8b2a777cc5c6e5b08520e802ae2265582ba5ff519325d97b5df82218dbe8f",
         "status": "review_for_reissue",
         "review_reasons": [],
         "reference_review_reasons": [],
@@ -377,16 +391,17 @@
         "strict_valid": false,
         "render_match": true,
         "native": {
-          "report_sha256": "9fea085d385c4b99060b27c8022c435c4c8964ca7339768c063d7098489e347e",
+          "report_sha256": "5a5a8a4a8256333baba5aeef7ce4cc062f3cd229f28be12c0fbd383ee09c6e36",
           "match": true,
           "different_pages": []
         },
         "pages": 1,
-        "reapproved": true
+        "reapproved": true,
+        "approved_copy": true
       },
       "signed": {
-        "reference_sha256": "129cb19cdadde8e27458c6cc562341fb78b1540e7ae34f8bbd5ccc8b5eb2e1c3",
-        "file_sha256": "14e0548ed115de66138153b73fc380a1502c1bcdac6c10f8c69348788c016cf7",
+        "reference_sha256": "9e55b31fd7dbc41285fe8b94fe6521f22b0845d245a3e9067c26ad5103a61030",
+        "file_sha256": "b390f8d854fd0cf795a833d0b82e7923774054cb747c1717d71a0c3c98d956a0",
         "status": "hold",
         "review_reasons": [
           "pdf_signature_requires_separate_review",
@@ -406,12 +421,13 @@
         "strict_valid": false,
         "render_match": true,
         "native": {
-          "report_sha256": "97f684928e602df3c5d36e116cbb23836d937650ea6bbc447d03ecad90fd77cc",
+          "report_sha256": "742bbd6ea64cd8023ebb1160ffd1201fd4c707ba8cbaa85c4fe1a087a7684a25",
           "match": true,
           "different_pages": []
         },
         "pages": 1,
-        "reapproved": false
+        "reapproved": false,
+        "approved_copy": true
       }
     }
   },

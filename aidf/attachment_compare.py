@@ -50,6 +50,8 @@ def _stream_bytes(stream):
 def _inventory(catalog):
     from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject, NameObject, TextStringObject
 
+    if "/AF" not in catalog and ("/Names" not in catalog or "/EmbeddedFiles" not in catalog["/Names"]):
+        raise _Unsupported("missing_attachment_catalogs")
     tree = catalog["/Names"]["/EmbeddedFiles"]
     _require(isinstance(tree, DictionaryObject) and "/Kids" not in tree and "/Names" in tree)
     pairs, refs = tree["/Names"], catalog["/AF"]

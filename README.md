@@ -39,7 +39,7 @@ Review the original and the extracted data side by side. Install `pip install '.
 
 ## Verify a reviewed copy
 
-For a PDFKit trial, provide the [additional reader report](docs/RESAVE.md#require-an-additional-reader-check) at comparison and reissue. Some saved copies differed by a few pixels on a hosted Intel Mac. Any reported page mismatch blocks reissue.
+For distribution, use [`aidf copy-approved`](docs/RESAVE.md#make-an-exact-copy) to preserve the entire reviewed file. PDFKit on Intel macOS 26.7.3 stripped all attachments on save in eight of eight tests. For a PDFKit trial, supply the [additional reader report](docs/RESAVE.md#require-an-additional-reader-check) at comparison and reissue. Any reported page mismatch blocks reissue.
 
 **Use isolated test data only.** An [independent review](docs/INDEPENDENT_REVIEW.md) remains open. Require a supervising operator for all agent access. The default CLI, viewer and write-capable MCP server are local owner tools.
 

@@ -1,0 +1,135 @@
+{
+  "run": "https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat/actions/runs/52836897312",
+  "source": "Synthetic macOS 26.7.3 PDFKit copies, independently replayed on macOS 27.2.1. No approval registry used.",
+  "artifact_sha256": "d7f38a8d3e9b65f556a9c2004f62d75ac2785ba284b5c1944ff137dfbc5e0505",
+  "cases": {
+    "attachment": {
+      "original_attachments": 10,
+      "saved_attachments": 0,
+      "associated_files": false,
+      "names": false,
+      "reference_sha256": "e77a472a7eb0d5b99f04dedacae5dd0f33ab8b2a6636973360baea8e8d97f1e3",
+      "saved_sha256": "8d3a326996b23500c696d973ae751eb02cc1b8071ba8688b80337978d0c3de24",
+      "pdfkit_changed_pages": [],
+      "pdfium_changed_pages": [
+        1
+      ],
+      "diagnostics": [
+        "missing_attachment_catalogs"
+      ]
+    },
+    "columns": {
+      "original_attachments": 9,
+      "saved_attachments": 0,
+      "associated_files": false,
+      "names": false,
+      "reference_sha256": "59f501040c2028be08009f74755ae43a0decbe548478a63d10516bc0f615b3e3",
+      "saved_sha256": "066db7da1ffcc723574de366e98a0b9d1502061356679d44597b988e8060371b",
+      "pdfkit_changed_pages": [
+        1,
+        2
+      ],
+      "pdfium_changed_pages": [
+        1,
+        2
+      ],
+      "diagnostics": [
+        "missing_attachment_catalogs"
+      ]
+    },
+    "incremental": {
+      "original_attachments": 9,
+      "saved_attachments": 0,
+      "associated_files": false,
+      "names": false,
+      "reference_sha256": "060050041d91463c486707d9016c326a7901f959be62f755f813f7e46054b868",
+      "saved_sha256": "f52aa72764e3fefc3c874dcfa734a2395cf2cafd83312a59a329c7e3ba0af386",
+      "pdfkit_changed_pages": [],
+      "pdfium_changed_pages": [
+        1
+      ],
+      "diagnostics": [
+        "missing_attachment_catalogs"
+      ]
+    },
+    "mixed": {
+      "original_attachments": 9,
+      "saved_attachments": 0,
+      "associated_files": false,
+      "names": false,
+      "reference_sha256": "bfbdf8678f04242eb4a7b220e5c2c79497ce32bbd8b32a318e5cba51b2978d2c",
+      "saved_sha256": "5f27b8b44a4d0cf803ee1dbc6b9c26f5e61090ab0a33b631231235ad70204ab5",
+      "pdfkit_changed_pages": [
+        1
+      ],
+      "pdfium_changed_pages": [
+        1
+      ],
+      "diagnostics": [
+        "missing_attachment_catalogs"
+      ]
+    },
+    "non_latin": {
+      "original_attachments": 9,
+      "saved_attachments": 0,
+      "associated_files": false,
+      "names": false,
+      "reference_sha256": "4492921a280a75216168a575d9b9ec5d794c233d315715873e7ed53712968b28",
+      "saved_sha256": "f16f3fd26f8d2cf827ef6e01431fa910fd96a21338de73ea0ed8a5b88dc916c4",
+      "pdfkit_changed_pages": [],
+      "pdfium_changed_pages": [
+        1
+      ],
+      "diagnostics": [
+        "missing_attachment_catalogs"
+      ]
+    },
+    "scan": {
+      "original_attachments": 9,
+      "saved_attachments": 0,
+      "associated_files": false,
+      "names": false,
+      "reference_sha256": "2390bb819859bbe247cc7ac566afd70d9675389644e2095f2e1c65608ebbc95f",
+      "saved_sha256": "87a4b2819238334c6008faf8d10e13c2beec8099898f5018c24b1ccf7d8a2d10",
+      "pdfkit_changed_pages": [],
+      "pdfium_changed_pages": [],
+      "diagnostics": [
+        "missing_attachment_catalogs"
+      ]
+    },
+    "signed": {
+      "original_attachments": 9,
+      "saved_attachments": 0,
+      "associated_files": false,
+      "names": false,
+      "reference_sha256": "52c15d1f30ac4a4afa6e58a70243c87b0e36d04bc923c6a7c105f9be2fd92341",
+      "saved_sha256": "ef3fa0b45cabe76aec6268c8adaf38d7126b86495bd0383bf0d09b3bb88f57d9",
+      "pdfkit_changed_pages": [
+        1
+      ],
+      "pdfium_changed_pages": [
+        1
+      ],
+      "diagnostics": [
+        "missing_attachment_catalogs"
+      ]
+    },
+    "table": {
+      "original_attachments": 9,
+      "saved_attachments": 0,
+      "associated_files": false,
+      "names": false,
+      "reference_sha256": "ee579241ff52a6a4e3dbaaa90f7f7d63aaee614e7b69ee02cdb81a7e769ef10c",
+      "saved_sha256": "025c9b54c88155bac85f5c8591323123738d323aeac83f74fa0d343f6219510a",
+      "pdfkit_changed_pages": [
+        1
+      ],
+      "pdfium_changed_pages": [
+        1
+      ],
+      "diagnostics": [
+        "missing_attachment_catalogs"
+      ]
+    }
+  }
+}

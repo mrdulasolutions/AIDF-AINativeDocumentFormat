@@ -234,6 +234,8 @@ def _print_comparison(result: dict) -> None:
     print("  Pinned approval for this copy:", "yes" if result["checkpoint_matches_copy"] else "no")
     if result["attachments"]["diagnostics"]:
         print("  Attachment diagnostics:", ", ".join(result["attachments"]["diagnostics"]))
+        if "missing_attachment_catalogs" in result["attachments"]["diagnostics"]:
+            print("  Attachment catalogs are missing. Use copy-approved on the reviewed original.")
     print(f"  Returned SHA-256: {result['file_sha256']}")
     if rendering["different_pages"]:
         print("  Changed pages:", ", ".join(map(str, rendering["different_pages"])))
@@ -246,6 +248,20 @@ def _print_comparison(result: dict) -> None:
         print("  Hold this copy. The original approval does not transfer.")
     if result["eligible_for_reissue"]:
         print("  After review, the publisher can reissue from the approved original.")
+
+
+def _cmd_copy_approved(args: argparse.Namespace) -> int:
+    from .resave import copy_approved
+
+    try:
+        result = copy_approved(args.file, args.output, trusted_keys=args.trusted_keys,
+                               approved_files=args.approved_files, checkpoint_keys=args.checkpoint_keys,
+                               checkpoint_root=args.checkpoint_root)
+    except (ValueError, OSError, ImportError, RuntimeError, KeyError, TypeError, AttributeError, IndexError) as exc:
+        print(json.dumps({"status": "withheld", "error": str(exc)}))
+        return 2
+    print(json.dumps(result, indent=2))
+    return 0
 
 
 def _cmd_reissue(args: argparse.Namespace) -> int:
@@ -1181,12 +1197,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_reissue.add_argument("--reader-report", type=Path, help="Require additional reader pixel hashes to match")
     p_reissue.add_argument("--reviewed-sha256", required=True, help="Operator-reviewed digest of the returned PDF")
     p_reissue.add_argument("--publisher-key", type=Path, required=True, help="Original publisher's hybrid private key")
-    p_reissue.add_argument("--trusted-keys", type=Path, required=True, help="Publisher allowlist")
-    p_reissue.add_argument("--checkpoint-keys", type=Path, required=True, help="Reviewer allowlist")
-    p_reissue.add_argument("--approved-files", type=Path, required=True, help="Original approval registry")
-    p_reissue.add_argument("--checkpoint-root", required=True, help="Independently pinned registry digest")
-    p_reissue.add_argument("-o", "--output", type=Path, required=True, help="Original basename inside a new staging directory")
     p_reissue.set_defaults(func=_cmd_reissue)
+    p_copy = sub.add_parser("copy-approved", help="Copy a strictly approved PDF without rewriting any bytes")
+    p_copy.add_argument("file", type=Path, help="Independently approved original")
+    p_copy.set_defaults(func=_cmd_copy_approved)
+    for command in (p_copy, p_reissue):
+        command.add_argument("--trusted-keys", type=Path, required=True, help="Publisher allowlist")
+        command.add_argument("--checkpoint-keys", type=Path, required=True, help="Reviewer allowlist")
+        command.add_argument("--approved-files", type=Path, required=True, help="Original approval registry")
+        command.add_argument("--checkpoint-root", required=True, help="Independently pinned registry digest")
+        command.add_argument("-o", "--output", type=Path, required=True, help="Original basename inside a new staging directory")
 
     p_cp = sub.add_parser("checkpoint", help="Sign an exact, human-reviewed PDF into a new external registry")
     p_cp.add_argument("file", type=Path)

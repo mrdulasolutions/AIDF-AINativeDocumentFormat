@@ -49,12 +49,12 @@ from .report import build_ai_report
 from .standards import build_c2pa_manifest, validate_pdfa4f
 from .visual_diff import check_visual_semantic_consistency
 from .checkpoint import approve_file, read_registry, verify_checkpoint
-from .resave import compare_resave, reissue_resave
+from .resave import compare_resave, copy_approved, reissue_resave
 from .trust import key_fingerprint, manage_trust_store, signer_key_status
 
 __version__ = "0.5.1"
 __all__ = [
-    "compare_resave", "reissue_resave",
+    "compare_resave", "copy_approved", "reissue_resave",
     "approve_file", "read_registry", "verify_checkpoint",
     "key_fingerprint", "manage_trust_store", "signer_key_status",
     "AIDFContainer",

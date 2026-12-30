@@ -2,6 +2,8 @@
 
 ## 0.5.1 — supervised beta candidate
 
+- Added `aidf copy-approved` for byte-preserving distribution. Reissue supports a second reader's page hashes and rejects missing attachment catalogs. PDFKit write on Intel macOS 26.7.3 stripped all eight test cases.
+
 - Added [reader comparison and publisher reissue](docs/RESAVE.md). Changed copies cannot inherit the reviewed file's checkpoint. A fresh revision requires separate reviewer approval.
 - Compared exact file bytes, both active attachment inventories, signature coverage, geometry, PDFium text and page pixels. Added a signed reissue receipt and preserved previous ledger and event history.
 - Added [reader evidence](docs/READER_QUALIFICATION.md) for one Preview Save As, a Chrome form edit with an in-memory destination and iOS Simulator PDFKit. Extended installed-wheel and macOS CI checks.

@@ -66,11 +66,7 @@ def _reader_evidence(path, original, returned, rendering):
     return {"report_sha256": sha256_hex(raw), "match": not changed, "different_pages": changed}
 
 
-def _compare(reference, candidate, trusted_keys, approved_files, checkpoint_keys, checkpoint_root,
-             reader_report, reviewed_sha256=None):
-    from .attachment_compare import compare_attachments
-    from .render_compare import render_comparison
-
+def _reference(reference, trusted_keys, approved_files, checkpoint_keys, checkpoint_root):
     checkpoint_args = (approved_files, checkpoint_keys, checkpoint_root)
     pinned = any(arg is not None for arg in checkpoint_args)
     publishers = load_trusted_keys(trusted_keys) if trusted_keys is not None else None
@@ -87,6 +83,40 @@ def _compare(reference, candidate, trusted_keys, approved_files, checkpoint_keys
         raise ValueError("Reference must be an intact, unlocked original with an accepted publisher.")
     if pinned and not verify_checkpoint(doc, record, checkpoint_keys, filename=reference.name)["valid"]:
         raise ValueError("Reference review signature or reviewer trust failed.")
+    return doc, checks, publishers, pinned
+
+
+def _write_new(output, data):
+    with os.fdopen(os.open(output, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600), "w+b") as stream:
+        stream.write(data)
+        stream.flush()
+        os.fsync(stream.fileno())
+        stream.seek(0)
+        if stream.read(len(data) + 1) != data:
+            raise OSError("Written PDF failed byte-for-byte verification.")
+
+
+def copy_approved(reference: Path, output: Path, *, trusted_keys: Any, approved_files: Path,
+                  checkpoint_keys: Any, checkpoint_root: str) -> dict:
+    """Copy only approved bytes without a PDF writer or a signing key."""
+    reference, output = Path(reference), Path(output)
+    if not checkpoint_root or output.name != reference.name:
+        raise ValueError("Require a pinned approval and the original filename in a new location.")
+    doc, checks, _, pinned = _reference(reference, trusted_keys, approved_files, checkpoint_keys, checkpoint_root)
+    if not pinned or not checks["strict_valid"]:
+        raise ValueError("Copy requires a strictly verified, approved original.")
+    _write_new(output, doc.pdf_bytes)
+    return {"status": "copied_approved_original", "file_sha256": checks["file_sha256"]}
+
+
+def _compare(reference, candidate, trusted_keys, approved_files, checkpoint_keys, checkpoint_root,
+             reader_report, reviewed_sha256=None):
+    from .attachment_compare import compare_attachments
+    from .render_compare import render_comparison
+
+    doc, checks, publishers, pinned = _reference(reference, trusted_keys, approved_files, checkpoint_keys,
+                                                checkpoint_root)
+    source = doc.pdf_bytes
     returned = _snapshot(candidate)
     returned_hash = sha256_hex(returned)
     if reviewed_sha256 is not None and reviewed_sha256 != returned_hash:
@@ -267,11 +297,7 @@ def reissue_resave(reference: Path, candidate: Path, output: Path, *, publisher:
                                        candidate_layers=final.raw_layers)["match"]
             or not render_comparison(doc.pdf_bytes, issued)["match"]):
         raise ValueError("Post-signing verification failed. The output was withheld.")
-    # Exclusive creation prevents replacing a reviewed file or following an existing link.
-    with os.fdopen(os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as stream:
-        stream.write(issued)
-        stream.flush()
-        os.fsync(stream.fileno())
+    _write_new(output, issued)
     return {"status": "independent_review_required", "file_sha256": checks["file_sha256"],
             "doc_id": final.manifest["doc_id"], "ledger_head": final.ledger["head_hash"],
             "evidence": final.semantic["reissue"]}

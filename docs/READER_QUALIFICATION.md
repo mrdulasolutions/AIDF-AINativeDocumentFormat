@@ -27,7 +27,7 @@ Each match consumes a contiguous sequence of whole whitespace-separated tokens o
 | Fresh wrapper | 10/10 match | 8/8 match | 8/8 pass |
 | Google Chrome 159.0.8154.113 built-in Download, headless macOS | 8/8 first-page viewports match, 10/10 PDFium pages match | 8/8 match | 8/8 byte-identical downloads |
 | PDFKit write, macOS 27.2.1 | 10/10 match | 8/8 match | **0/8 pass** |
-| [PDFKit write, hosted Intel macOS 26.7.3](https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat/actions/runs/52835341419/job/163555159793) | 10/10 matched after wrapping. 5/10 matched after save. | First diagnostic run stopped before inspection | Held for review |
+| [PDFKit write, hosted Intel macOS 26.7.3](evidence/pdfkit-26.json) | PDFKit matched 10/10 after wrapping, 5/10 after saving | **0/8 match** | **Unsupported save** |
 | pypdf 6.21.4 full rewrite | 10/10 match | 8/8 match | **0/8 pass** |
 | [Preview 11.0 Save As](evidence/preview-resave.json), macOS 27.2.1, attachment case only | 1/1 PDFium page matched | 1/1 matched | **0/1 pass** |
 | [Chrome edited form](CHROME_RESAVE.md), headless in-memory destination | Field changed | All nine layers matched | **0/1 pass** |
@@ -37,6 +37,8 @@ Each match consumes a contiguous sequence of whole whitespace-separated tokens o
 The local [reissue drill](RESAVE.md) kept all 24 rewrites from macOS 27.2.1 PDFKit, iOS Simulator PDFKit and pypdf outside the original approval. Across the three engines, 15 new revisions passed fresh test approval and nine cases stayed on hold. These counts repeat the same eight fixtures on each engine.
 
 The separate Intel macOS 26.7.3 diagnostic run found repeatable post-save differences of 19 pixels across the columns, table, mixed and signed cases. Peak channel differences were 4 out of 255. These differences count as mismatches. The PDFKit drill now passes pair-specific native page hashes into comparison and reissue. The gate requires unchanged wraps, a hold for every reader discrepancy, and fresh approval only for matching supported cases. A green workflow therefore does not imply lossless PDFKit saves.
+
+Replaying the [hosted copies](https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat/actions/runs/52836897312) showed that this PDFKit version removed the entire name tree and catalog /AF. All nine AIDF layers disappeared from each saved PDF, along with the CSV in the attachment fixture. PDFium reported differences on eight of ten pages. The 26.7.3 regression test expects both catalogs to be absent on all eight outputs and requires rejection. A change to that behavior requires remeasurement. Use [exact copy](RESAVE.md#make-an-exact-copy) from an independently approved original. A stripped file alone cannot restore its own signed content.
 
 Preview's Save As sheet created one separate copy of the attachment fixture. Its file picker stopped responding on the next fixture, leaving seven unmeasured. The test checkpoint for that comparison was made retrospectively from the recorded original. The new comparison reported a match on pages and layers. No Preview reissue was performed.
 

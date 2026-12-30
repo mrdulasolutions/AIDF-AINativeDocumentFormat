@@ -4,6 +4,19 @@ Keep the publisher's original, the independent [review checkpoint](CHECKPOINTS.m
 
 **Use isolated synthetic test documents.** The comparison invokes native PDFium and pypdf. Run it in a disposable, network-denied environment with CPU, memory and time limits. Use test keys. The publisher command repeats the comparison in its own process and has access to the signing key. Keep customer inputs and production keys away from it pending [independent review](INDEPENDENT_REVIEW.md).
 
+## Make an exact copy
+
+For distribution, start with the already [approved original](CHECKPOINTS.md). On Intel macOS 26.7.3, PDFKit's write operation removed all attachments from all eight test documents. Use the following command when the recipient needs the approved file intact.
+
+```bash
+mkdir delivery
+aidf copy-approved reviewed/report.pdf -o delivery/report.pdf \
+  --trusted-keys publishers.json --checkpoint-keys reviewers.json \
+  --approved-files approvals-1.json --checkpoint-root "$CHECKPOINT_ROOT"
+```
+
+This checks the exact snapshot against the independently pinned registry, reviewer and publisher, then writes and reads back the same bytes. It requires the original basename, a new destination and a strictly verified unlocked PDF up to 64 MiB. No signing key, layout dependencies or PDF writer are required. Keep the original and the approval records. This cannot recover missing layers from a stripped copy or retain edits made by the recipient.
+
 ## Compare the returned copy
 
 Install the optional dependencies from the checkout with `python -m pip install '.[layout]'`. The original below was reviewed as `report.pdf`. Retrieve `CHECKPOINT_ROOT` independently of all inputs. Run the comparison separately from an approval job because every changed copy returns exit 1.

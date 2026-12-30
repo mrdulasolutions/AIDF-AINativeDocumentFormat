@@ -4,6 +4,7 @@ include benchmarks/fidelity.py benchmarks/fidelity-v1.json benchmarks/fidelity_s
 include benchmarks/reader_checks.py benchmarks/reader_pdfkit.swift benchmarks/reader_resave.py
 include benchmarks/resave.py benchmarks/chrome_resave.py benchmarks/ios_resave.py
 include docs/evidence/resave.json docs/evidence/preview-resave.json
+include docs/evidence/pdfkit-26.json
 include docs/evidence/chrome-resave.json docs/evidence/ios-resave.json
 include tests/check_*.py tests/layout_pdfkit.swift tests/viewer-interop.mjs
 include packages/aidf-ts/package.json packages/aidf-ts/tsconfig.json

@@ -10,7 +10,7 @@ from contextlib import redirect_stdout
 from importlib.util import find_spec
 from pathlib import Path
 
-from aidf import (append_state_event, approve_file, compare_resave, convert_bytes_to_aidf,
+from aidf import (append_state_event, approve_file, compare_resave, convert_bytes_to_aidf, copy_approved,
                   generate_hybrid_keypair, load_container, lock_container, read_registry,
                   reissue_resave, save_hybrid_keypair, verify_checkpoint, verify_container)
 from aidf.cli import main
@@ -156,6 +156,37 @@ class ResaveTests(unittest.TestCase):
         locked.save(self.original)
         with self.assertRaisesRegex(ValueError, "unlocked"):
             compare_resave(self.original, self.returned)
+
+    def test_stripped_copy_rejected_and_original_exported_exactly(self):
+        def strip(writer):
+            del writer.root_object["/AF"]
+            del writer.root_object["/Names"]
+
+        self.rewrite(strip)
+        report = self.compare()
+        self.assertEqual(report["attachments"]["diagnostics"], ["missing_attachment_catalogs"])
+        with self.assertRaisesRegex(ValueError, "attachment_mismatch"):
+            self.issue()
+        for config in (dict(checkpoint_root="0" * 64), dict(checkpoint_keys=self.author.public_bundle()),
+                       dict(trusted_keys=self.peer.public_bundle())):
+            with self.assertRaises(ValueError):
+                copy_approved(self.original, self.output, **{**self.config, **config})
+        with self.assertRaises(ValueError):
+            copy_approved(self.returned, self.output, **self.config)
+        with self.assertRaises(ValueError):
+            copy_approved(self.original, self.output.with_name("renamed.pdf"), **self.config)
+        self.assertFalse(self.output.exists())
+        public, reviews = self.root / "publisher.json", self.root / "reviewer.json"
+        public.write_text(json.dumps(self.keys["trusted_keys"]))
+        reviews.write_text(json.dumps(self.keys["checkpoint_keys"]))
+        code, info = cli("copy-approved", self.original, "-o", self.output, "--trusted-keys", public,
+                         "--checkpoint-keys", reviews, "--approved-files", self.config["approved_files"],
+                         "--checkpoint-root", self.config["checkpoint_root"])
+        self.assertEqual(code, 0, info)
+        self.assertEqual(info["file_sha256"], sha(self.original))
+        self.assertEqual(self.output.read_bytes(), self.original.read_bytes())
+        with self.assertRaises(FileExistsError):
+            copy_approved(self.original, self.output, **self.config)
 
     def test_unicode_only_attachment_targets(self):
         # Drop the optional /F alias, keeping the original offsets and /UF references.
