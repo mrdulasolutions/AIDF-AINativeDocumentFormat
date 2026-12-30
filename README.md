@@ -72,7 +72,7 @@ Require exit 0, `strict_valid` and `checkpoint.valid`. Exit 1 means a negative v
 
 The [local evidence and release gates](docs/RELEASE_EVIDENCE.md) include reproducible synthetic benchmarks, browser and PDFKit checks, and the independent validator results. Atlas fails PDF/A-4f validation and has no embedded C2PA credential.
 
-**This checkout targets 0.5.1, a supervised beta.** The previous packaged release is 0.5.0. Check SHA256SUMS against the three packages on the [GitHub release](https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat/releases/tag/v0.5.0). See the [changelog](CHANGELOG.md), [security model](SECURITY.md) and [readiness checklist](docs/PRODUCTION_READINESS.md). No independent cryptographic audit, FIPS module validation, C2PA certification or blanket PDF/A conformance is claimed.
+**AIDF 0.5.1 is a supervised beta.** Verify the three packages against `SHA256SUMS` on the [GitHub release](https://github.com/mrdulasolutions/AIDF-AINativeDocumentFormat/releases/tag/v0.5.1). See the [changelog](CHANGELOG.md), [security model](SECURITY.md) and [readiness checklist](docs/PRODUCTION_READINESS.md). No independent cryptographic audit, FIPS module validation, C2PA certification or blanket PDF/A conformance is claimed.
 
 [Connect an AI client](docs/CONNECT_YOUR_AI.md) · [Technical guide](docs/TECH_DEEP_DIVE.md) · [Format draft](docs/SPEC.md) · [Batch and keys](docs/ENTERPRISE.md) · [Glossary](docs/GLOSSARY.md) · [Contributing and tests](CONTRIBUTING.md)
 

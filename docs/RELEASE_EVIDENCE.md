@@ -1,6 +1,6 @@
 # AIDF pilot evidence and release decisions
 
-**0.5.0 is a beta release for isolated test documents.** Keep untrusted intake disabled pending [external review](INDEPENDENT_REVIEW.md). Configure agents for attended use only. The table separates evidence from later release targets.
+**0.5.1 is a supervised beta for isolated test documents.** Keep untrusted intake disabled pending [external review](INDEPENDENT_REVIEW.md). Configure agents for attended use only. The table separates evidence from later release targets.
 
 | Area | Local evidence | Remaining qualification |
 |---|---|---|
