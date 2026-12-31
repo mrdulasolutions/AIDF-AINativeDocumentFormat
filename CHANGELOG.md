@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added `aidf update --check`, confirmed stable-release updates and offline rollback in dedicated virtual environments. Ordinary commands do not check for updates.
+
 - Run `aidf` or `aidf help` to list commands. Use `aidf help COMMAND` for the same options as `aidf COMMAND --help`.
 
 - Added `aidf diagnose`, `aidf --version` and a local `aidf export --ai` command for filtered JSON or Markdown companions.

@@ -33,7 +33,7 @@ class TerminalHelpTests(unittest.TestCase):
 
     def test_help_uses_the_command_parser(self):
         with patch("aidf.cli._cmd_convert") as convert:
-            for command in ("convert", "verify", "keygen", "serve", "help"):
+            for command in ("convert", "verify", "keygen", "serve", "update", "help"):
                 with self.subTest(command=command):
                     self.assertEqual(self.invoke("help", command), self.invoke(command, "--help"))
             self.assertIn("--pdf-backend", self.invoke("help", "convert"))

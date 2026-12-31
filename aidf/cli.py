@@ -1221,6 +1221,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_help.add_argument("topic", nargs="?", metavar="COMMAND", choices=sub.choices,
                         help="Command to describe, for example 'convert' or 'verify'")
 
+    p_update = sub.add_parser(
+        "update", help="Check GitHub for a stable release, install it or restore the previous version",
+        description="Install a newer stable AIDF wheel from GitHub after checking its SHA-256. "
+                    "Installation requires a virtual environment with pip or uv. The preview only checks for releases.",
+    )
+    mode = p_update.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="Show the installed and latest release versions without installing")
+    mode.add_argument("--rollback", action="store_true", help="Restore the previous cached version offline")
+    p_update.add_argument("-y", "--yes", action="store_true", help="Confirm installation without prompting")
+
     p_demo = sub.add_parser("demo", help="Generate flagship AIDF PQ-hybrid demo .aidf.pdf")
     p_demo.add_argument("-o", "--output", default=None)
     p_demo.set_defaults(func=_cmd_demo)
@@ -1463,6 +1473,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         target.print_help()
         return 0
     try:
+        if args.command == "update":
+            from .updates import run_update
+
+            return run_update(__version__, check=args.check, rollback=args.rollback,
+                              yes=args.yes, preview=prog == "aidf-preview")
         return args.func(args)
     except (ValueError, OSError, RuntimeError, ImportError) as exc:
         print(f"aidf {args.command} failed — {exc}", file=sys.stderr)

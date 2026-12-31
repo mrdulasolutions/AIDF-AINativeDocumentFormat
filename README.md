@@ -12,6 +12,22 @@ For example, a publisher can export a report with its table data and a rule that
 
 Run `aidf --help` to list commands and `aidf convert --help` to see a command's options. Development builds also accept `aidf`, `aidf help` and `aidf help convert`.
 
+## Update the CLI
+
+Builds with the updater support these commands. The original v0.5.1 release predates them.
+
+```bash
+aidf update --check
+aidf update
+aidf update --rollback
+```
+
+Only an explicit update or check contacts GitHub for releases. A check compares the installed version with the latest published stable release. It ignores commits on `main`. The preview command checks for stable releases without replacing the preview.
+
+Use a dedicated virtual environment with pip or uv. The updater asks before installing. It downloads the exact wheel and `SHA256SUMS`, checks the wheel hash and GitHub asset digests when available, and uses an offline installer for AIDF alone. Checksums come from the same release and do not independently authenticate the publisher. Optional dependencies, signing keys, configuration and documents stay in place.
+
+Use `--yes` only when you intend to confirm an installation or rollback. The updater keeps recovery wheels under `.aidf-updates` in the virtual environment. Rollback needs a previous successful update in that environment and works offline. If the active version cannot be backed up, installation stops. For editable or system installs, use `--check` and your existing package manager.
+
 ## Try the example
 
 Use Python 3.9+ and Node.js 24+ for the full workflow. The core Python package has no required pip dependencies. Verification works with Python alone. Signing uses Python `cryptography` or Node's OpenSSL backend by default. Encryption, encrypted key files and the TypeScript tests use Node.
