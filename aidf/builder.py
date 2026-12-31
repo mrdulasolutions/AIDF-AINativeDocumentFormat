@@ -231,7 +231,7 @@ class DocumentBuilder:
         })
         return self
 
-    def signature_block(self, text: str = "Sealed with hybrid ECDSA P-256 + NIST FIPS 205 SLH-DSA-SHA2-128f.\nAll edits are permanently tracked inside aidf/ledger.json.") -> "DocumentBuilder":
+    def signature_block(self, text: str = "Sealed with hybrid ECDSA P-256 + NIST FIPS 205 SLH-DSA-SHA2-128f.\nThe attached ledger records edits.") -> "DocumentBuilder":
         self._add({"id": self._next_id("sig"), "type": "signature_block", "text": text})
         return self
 
@@ -243,7 +243,7 @@ class DocumentBuilder:
         self._assertions.append(dict(assertion))
         return self
 
-    def build(self, keypair: Optional[Union[HybridKeyPair, KeyPair]] = None) -> AIDFContainer:
+    def build(self, keypair: Optional[Union[HybridKeyPair, KeyPair]] = None, *, portable_names: bool = False) -> AIDFContainer:
         semantic = {
             "aidf_version": "0.2.0",
             "root_id": "doc_root",
@@ -271,6 +271,7 @@ class DocumentBuilder:
             policy_overrides=policy_overrides or None,
             sources=self.sources,
             theme=self.theme,
+            portable_names=portable_names,
         )
 
 
@@ -284,6 +285,7 @@ def create_document(
     assertions: Optional[List[Dict[str, Any]]] = None,
     capabilities: Optional[Dict[str, bool]] = None,
     keypair: Optional[Union[HybridKeyPair, KeyPair]] = None,
+    portable_names: bool = False,
 ) -> AIDFContainer:
     """Create a PQ-hybrid signed, custom-themed AIDF document from a JSON blueprint."""
     b = DocumentBuilder(title=title, subtitle=subtitle, authors=authors, theme=theme, capabilities=capabilities)
@@ -312,14 +314,14 @@ def create_document(
         elif t in ("chart", "figure"):
             b.chart(blk.get("caption", ""), blk.get("labels", []), blk.get("series", []), alt_text=blk.get("alt_text", ""), node_id=blk.get("id"))
         elif t == "signature_block":
-            b.signature_block(blk.get("text") or "Sealed with hybrid ECDSA P-256 + NIST FIPS 205 SLH-DSA-SHA2-128f.\nAll edits are permanently tracked inside aidf/ledger.json.")
+            b.signature_block(blk.get("text") or "Sealed with hybrid ECDSA P-256 + NIST FIPS 205 SLH-DSA-SHA2-128f.\nThe attached ledger records edits.")
 
     for e in (entities or []):
         b.entity(e)
     for a in (assertions or []):
         b.assertion(a)
 
-    return b.build(keypair=keypair)
+    return b.build(keypair=keypair, portable_names=portable_names)
 
 
 def export_blueprint(container: AIDFContainer) -> Dict[str, Any]:

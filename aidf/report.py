@@ -253,7 +253,7 @@ def build_ai_report(
         f"- SLH-DSA-SHA2-128f signature: {'PASS' if ver['pq_ok'] else 'FAIL'}",
         f"- Signed data Merkle root: {'PASS' if ver['merkle_ok'] else 'FAIL'}",
         f"- Source PDF prefix: {ver['source_pdf_status']}",
-        f"- Text overlap heuristic: {ver['visual_semantic_check']['status']}",
+        f"- Text comparison ({ver['visual_semantic_check']['method']}): {ver['visual_semantic_check']['status']}",
         f"- Review flags: {', '.join(ver['review_reasons']) or 'none'}",
         f"- Signed edit history: {'PASS' if ver['ledger_ok'] else 'FAIL'} ({container.ledger.get('height', 0)} versions)",
         f"- Automatic math checks: {clm['passed']}/{clm['total']} passed, {clm['failed']} failed, {clm['skipped']} skipped",

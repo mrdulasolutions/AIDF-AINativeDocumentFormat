@@ -8,6 +8,22 @@ from xml.etree import ElementTree
 from typing import Any, Dict, List
 
 
+def c2pa_bridge_metadata() -> Dict[str, Any]:
+    """Describe only the AIDF attachment, irrespective of credentials elsewhere in the PDF."""
+    return {
+        "manifest_version": "aidf-c2pa-bridge-v1",
+        "kind": "aidf_json_bridge",
+        "claim_generator": "AIDF JSON bridge",
+        "c2pa_status": "bridge_only",
+        "c2pa_conformance": "not_validated",
+        "is_c2pa_credential": False,
+        "notice": (
+            "This AIDF JSON bridge provides no signed C2PA Content Credential and makes no claim "
+            "of verified C2PA conformance. Inspect the PDF separately for embedded credentials."
+        ),
+    }
+
+
 def build_c2pa_manifest(
     doc_id: str,
     title: str,
@@ -23,15 +39,11 @@ def build_c2pa_manifest(
         c2pa_action = "c2pa.created" if blk["index"] == 0 else "c2pa.edited"
         if "redact" in blk.get("action", ""):
             c2pa_action = "c2pa.redacted"
+        # An actor's role does not establish how the document's media were produced.
         actions.append({
             "action": c2pa_action,
             "when": blk["timestamp"],
             "softwareAgent": blk["actor"].get("model") or blk["actor"].get("name"),
-            "digitalSourceType": (
-                "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
-                if blk["actor"].get("kind") == "agent"
-                else "http://cv.iptc.org/newscodes/digitalsourcetype/compositeWithTrainedAlgorithmicMedia"
-            ),
             "parameters": {
                 "aidf_block_index": blk["index"],
                 "aidf_block_hash": blk["block_hash"],
@@ -41,9 +53,8 @@ def build_c2pa_manifest(
         })
 
     return {
-        "manifest_version": "c2pa-v2.1-aidf-bridge",
+        **c2pa_bridge_metadata(),
         "instance_id": f"xmp:iid:{doc_id.split(':')[-1][:32]}",
-        "claim_generator": "AIDF Reference Engine v0.2.0 (PQ-Hybrid)",
         "title": title,
         "format": "application/pdf",
         "created_at": created_at,
@@ -72,6 +83,7 @@ def build_c2pa_manifest(
             },
         ],
         "signature_info": {
+            "scope": "aidf_document_id_and_merkle_root",
             "scheme": sig_obj.get("scheme"),
             "classical_alg": sig_obj.get("algorithm"),
             "pq_alg": sig_obj.get("post_quantum", {}).get("algorithm"),

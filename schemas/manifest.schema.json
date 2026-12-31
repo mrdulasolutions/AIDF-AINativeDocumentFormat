@@ -16,6 +16,11 @@
     "conformance": { "type": "string", "enum": ["AIDF-Core", "AIDF-Verified", "AIDF-Full", "AIDF-Full-PQ"] },
     "parent_doc_id": { "type": ["string", "null"] },
     "sensitivity_tags": { "type": "array", "items": { "type": "string" } },
+    "attachment_naming": { "enum": ["legacy", "portable"] },
+    "data_pages": {
+      "description": "Separate data view used for node.page and node.bbox in preserved PDFs.",
+      "$ref": "#/properties/pages"
+    },
     "pages": {
       "type": "array",
       "minItems": 1,

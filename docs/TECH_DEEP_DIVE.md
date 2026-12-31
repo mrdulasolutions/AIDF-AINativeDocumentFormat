@@ -20,10 +20,12 @@ Embedded layers inside every `.aidf.pdf`:
 | `aidf/index.json` | Offline retrieval index (`aidf-hybrid-v2-256d`: BM25 tokens + hashed features + section excerpts) | Signed |
 | `aidf/state.json` | Append-only living notes / Q&A events added via PDF Incremental Updates (`%%EOF`) | Append-only |
 | `aidf/ledger.json` | SHA-256 hash-chained edit history with per-block PQ-hybrid signatures and RFC 6902-style ops | Append-only |
-| `aidf/c2pa.json` | C2PA v2.1 Content Credentials bridge mapping ledger blocks to `c2pa.created` / `edited` / `redacted` | Derived |
+| `aidf/c2pa.json` | Descriptive JSON mapping of ledger actions. Check the PDF separately for an embedded C2PA credential. | Derived |
 | `aidf/lock.json` | Present only when encrypted; holds cipher metadata, KDF params, and wrapped CEKs | Envelope |
 
-The package version is `0.5.1`. See [reader rewrites and reissue](RESAVE.md). The embedded wire format remains `0.2.0`. [Reviewer checkpoints](CHECKPOINTS.md) are external to the PDF.
+The released package version is `0.5.1`. See [reader rewrites and reissue](RESAVE.md). The embedded wire format remains `0.2.0`. [Reviewer checkpoints](CHECKPOINTS.md) are external to the PDF.
+
+For new preserved PDFs, `manifest.pages` describes the active PDF page tree. Resolve zero-based node and search coordinates against `manifest.data_pages` when present, with `manifest.pages` as the legacy fallback. Use one-based `source_page` to cite a source PDF. New search indexes label their 256-dimensional signed feature hash with `projection`. A separator can remain in the extracted text without contributing a search vector.
 
 PDF reader supports both classic xref tables and **PDF 1.5+ `/Type /XRef` compressed streams** (PNG predictors 10–14) plus `/Type /ObjStm` object streams, with a 50 MB FlateDecode decompression cap (`_safe_zlib_decompress`).
 

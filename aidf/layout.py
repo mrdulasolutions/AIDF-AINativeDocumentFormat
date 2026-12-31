@@ -26,25 +26,68 @@ def _box(x1: float, y1: float, x2: float, y2: float) -> List[float]:
     return [round(v, 3) for v in (min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2))]
 
 
-def _native_regions(page: Any, remaining_regions: int, remaining_chars: int) -> List[Dict[str, Any]]:
+def _line_regions(text_page, limit, char_limit):
+    """Keep PDFium's spaces and line breaks, independently of drawing operations."""
+    size = text_page.count_chars()
+    if not 0 <= size <= char_limit:
+        raise ValueError("PDF layout character limit exceeded.")
+    if not size:
+        return []
+    text = text_page.get_text_range(0, size)
     regions = []
-    with closing(page.get_textpage()) as text_page:
-        if text_page.count_chars() > remaining_chars:
+
+    def emit(value, bounds):
+        nonlocal char_limit
+        value = value.strip()
+        if not value:
+            return
+        if len(regions) >= limit:
+            raise ValueError("PDF layout region limit exceeded.")
+        char_limit -= len(value)
+        if char_limit < 0:
             raise ValueError("PDF layout character limit exceeded.")
+        regions.append({"text": value, "source_bbox": bounds, "source_method": "pdfium"})
+
+    if len(text) != size:
+        # Some Unicode mappings have more than one code point per PDF character.
+        # In that case a Python string offset is not a reliable glyph index.
         count = text_page.count_rects()
-        if count > remaining_regions:
+        if not 0 <= count <= limit:
             raise ValueError("PDF layout region limit exceeded.")
         for i in range(count):
             rect = text_page.get_rect(i)
-            box = _box(*rect)
-            text = text_page.get_text_bounded(*rect).strip()
-            if text:
-                # Overlapping rectangles can repeat text. Count the actual output too.
-                remaining_chars -= len(text)
-                if remaining_chars < 0:
-                    raise ValueError("PDF layout character limit exceeded.")
-                regions.append({"text": text, "source_bbox": box, "source_method": "pdfium"})
+            emit(text_page.get_text_bounded(*rect), _box(*rect))
+        return regions
+
+    # A PDF text rectangle can be a single glyph. Read the full range once,
+    # then split lines only across large gaps (columns or table cells).
+    for line in re.finditer(r"[^\r\n\t\f]+", text):
+        start = line.start()
+        bounds = previous = None
+        for i in range(start, line.end()):
+            if text[i].isspace():
+                continue
+            box = _box(*text_page.get_charbox(i))
+            if previous is not None:
+                gap = max(box[0] - previous[2], previous[0] - box[2])
+                height = max(1, previous[3] - previous[1], box[3] - box[1])
+                if gap > 1.5 * height:
+                    emit(text[start:i], bounds)
+                    start, bounds = i, None
+            if bounds is None:
+                bounds = box
+            else:
+                bounds = [min(bounds[0], box[0]), min(bounds[1], box[1]),
+                          max(bounds[2], box[2]), max(bounds[3], box[3])]
+            previous = box
+        if bounds is not None:
+            emit(text[start:line.end()], bounds)
     return regions
+
+
+def _native_regions(page: Any, remaining_regions: int, remaining_chars: int) -> List[Dict[str, Any]]:
+    with closing(page.get_textpage()) as text_page:
+        return _line_regions(text_page, remaining_regions, remaining_chars)
 
 
 def _open_ocr(language: str):

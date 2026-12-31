@@ -6,7 +6,7 @@ Dependency-free lexical retrieval combining:
   3. Field-weighted BM25+ (boosts headings, titles, captions, formulas, table totals)
   4. Exact phrase & proximity boosts (bigrams + tight window matching)
   5. Typo / fuzzy matching (Levenshtein distance <= 1 for 4-6 chars, <= 2 for 7+ chars)
-  6. Direct IDF-weighted cosine similarity + 256-dim signed hash vector fallback
+  6. Cosine similarity over 256-dimensional signed hash projections
   7. Noise cutoff + best-sentence snippet + match highlights + confidence tier
 
 For optional learned embeddings over the same chunks, see aidf.semantic_search.
@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import unicodedata
 from collections import Counter
 from typing import Any, Dict, List, Set, Tuple
 
@@ -90,8 +91,8 @@ def stem(word: str) -> str:
     return w
 
 
-def tokenize_raw(text: str) -> List[str]:
-    """Lowercase content tokens (un-stemmed) preserving numbers, $amounts, and %."""
+def _search_tokens(text: str) -> Tuple[List[str], bool]:
+    """Keep existing v2 tokens where possible, otherwise use literal alphanumeric labels."""
     words = re.findall(r"\$?\d+(?:[.,]\d+)?%?|[a-z][a-z0-9\-']*", text.lower())
     out: List[str] = []
     for w in words:
@@ -101,12 +102,23 @@ def tokenize_raw(text: str) -> List[str]:
         if w in STOPWORDS:
             continue
         out.append(w)
-    return out
+    if out:
+        return out, False
+    # A whole label such as "IT", "X" or "東京" can disappear in the English
+    # filter. Only recover actual letters and numbers, never punctuation or IDs.
+    normalized = unicodedata.normalize("NFC", text.lower())
+    return re.findall(r"[^\W_]+", normalized), True
+
+
+def tokenize_raw(text: str) -> List[str]:
+    """Lowercase content tokens (un-stemmed) preserving numbers, $amounts, and %."""
+    return _search_tokens(text)[0]
 
 
 def tokenize(text: str) -> List[str]:
     """Normalized stemmed tokens."""
-    return [stem(w) for w in tokenize_raw(text)]
+    raw, literal = _search_tokens(text)
+    return raw if literal else [stem(w) for w in raw]
 
 
 def _build_synonym_map() -> Dict[str, Set[str]]:
@@ -262,6 +274,7 @@ def build_retrieval_index(semantic: Dict[str, Any], claims: Dict[str, Any]) -> D
         "heading", "paragraph", "list", "list_item", "table",
         "figure", "formula", "callout", "code", "footnote", "signature_block",
     }
+    chunk_number = 0
 
     for node in nodes:
         if node["type"] == "section":
@@ -272,16 +285,20 @@ def build_retrieval_index(semantic: Dict[str, Any], claims: Dict[str, Any]) -> D
         display_text, enriched = _node_search_text(node)
         if not display_text:
             continue
+        # Keep the original chunk numbering even when dropping a separator.
+        # Labels, tags or quarantine warnings alone must not create a hit.
+        chunk_number += 1
+        if not any(c.isalnum() for c in display_text):
+            continue
 
         sec_id = node.get("parent_id")
         if sec_id and sec_id in section_texts and node.get("trust_zone") != "QUARANTINED":
             section_texts[sec_id].append(display_text)
 
-        stems = tokenize(enriched)
-        raw_toks = tokenize_raw(enriched)
+        raw_toks, literal = _search_tokens(enriched)
+        stems = raw_toks if literal else [stem(w) for w in raw_toks]
         term_freq = dict(Counter(stems))
-        # Also keep raw lowercase words in `terms_raw` for exact/fuzzy highlighting
-        chunk_id = f"chk_{len(chunks) + 1:03d}"
+        chunk_id = f"chk_{chunk_number:03d}"
         chunks.append({
             "chunk_id": chunk_id,
             "node_ids": [node["id"]],
@@ -336,6 +353,7 @@ def build_retrieval_index(semantic: Dict[str, Any], claims: Dict[str, Any]) -> D
     return {
         "aidf_version": "0.2.0",
         "embedding_model": EMBEDDING_MODEL,
+        "projection": "signed-feature-hash",
         "dimension": EMBEDDING_DIM,
         "normalization": "l2",
         "summaries": {"document": doc_summary, "sections": sec_summaries},
@@ -383,12 +401,12 @@ def hybrid_search(
     avgdl = max(1.0, bm25_meta.get("avgdl", 10.0))
     df = bm25_meta.get("df", {})
 
-    q_raw = tokenize_raw(query)
-    q_stems = tokenize(query)
+    q_raw, literal = _search_tokens(query)
+    q_stems = q_raw if literal else [stem(w) for w in q_raw]
     if not q_stems:
         return []
 
-    expanded = expand_query_terms(q_stems)
+    expanded = dict.fromkeys(q_stems, 1.0) if literal else expand_query_terms(q_stems)
     q_phrase = " ".join(q_raw)
     q_bigrams = [f"{q_raw[i]} {q_raw[i + 1]}" for i in range(len(q_raw) - 1)]
     q_vec = embed_text(query, dim=index.get("dimension", EMBEDDING_DIM))
@@ -399,6 +417,13 @@ def hybrid_search(
         # Backward compat with v0.1 indexes that lack search_text/raw_vocab
         search_lower = (ch.get("search_text") or ch.get("text", "")).lower()
         raw_vocab = ch.get("raw_vocab") or tokenize_raw(search_lower)
+        if literal:
+            # Legacy indexes may contain empty term maps and zero projections.
+            # Recover exact matches in memory without modifying signed data.
+            if not terms:
+                terms = Counter(raw_vocab)
+            if not any(terms.get(t) for t in q_raw):
+                continue
         dl = max(1, ch.get("token_count", 1))
         field_boost = float(ch.get("field_boost", 1.0))
 
@@ -425,7 +450,7 @@ def hybrid_search(
 
         # 2. Fuzzy typo tolerance for unmatched original query tokens (>= 4 chars)
         for rw, st in zip(q_raw, q_stems):
-            if len(rw) < 4 or terms.get(st, 0) > 0:
+            if literal or len(rw) < 4 or terms.get(st, 0) > 0:
                 continue
             max_d = 1 if len(rw) <= 6 else 2
             best_word = None
@@ -453,8 +478,7 @@ def hybrid_search(
         coverage = (exact_hits + fuzzy_hits + 0.55 * syn_hits) / max(1, len(set(q_stems)))
         coverage_boost = coverage * 2.2
 
-        # 5. Dense vector cosine (only contributes when lexical/synonym/fuzzy signal exists,
-        #    preventing random hash-collision junk hits!)
+        # 5. Signed feature-hash cosine. Literal queries require a term match above.
         vec_sim = cosine_similarity(q_vec, ch.get("vector", [])) if len(ch.get("vector", [])) == len(q_vec) else 0.0
         has_signal = (exact_hits + syn_hits + fuzzy_hits > 0) or (phrase_boost > 0)
         if not has_signal and vec_sim < 0.42:

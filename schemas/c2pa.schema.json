@@ -1,11 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://aidf.dev/schemas/0.2/c2pa.schema.json",
-  "title": "AIDF C2PA Content Credentials Bridge Layer",
+  "title": "AIDF JSON bridge for C2PA fields",
+  "description": "Descriptive AIDF metadata only. This schema neither verifies C2PA conformance nor determines whether the PDF contains a separate Content Credential.",
   "type": "object",
   "required": ["manifest_version", "claim_generator", "title", "assertions", "signature_info"],
   "properties": {
-    "manifest_version": { "type": "string" },
+    "manifest_version": { "enum": ["c2pa-v2.1-aidf-bridge", "aidf-c2pa-bridge-v1"] },
+    "kind": { "const": "aidf_json_bridge" },
+    "c2pa_status": { "const": "bridge_only" },
+    "c2pa_conformance": { "const": "not_validated" },
+    "is_c2pa_credential": { "const": false },
+    "notice": { "type": "string", "minLength": 1 },
     "instance_id": { "type": "string" },
     "claim_generator": { "type": "string" },
     "title": { "type": "string" },
@@ -21,6 +27,20 @@
         }
       }
     },
-    "signature_info": { "type": "object" }
+    "signature_info": {
+      "type": "object",
+      "description": "Describes the AIDF signature or lock scheme. It is not evidence of a C2PA signature.",
+      "properties": {
+        "scope": { "const": "aidf_document_id_and_merkle_root" }
+      }
+    }
+  },
+  "if": { "properties": { "manifest_version": { "const": "aidf-c2pa-bridge-v1" } } },
+  "then": {
+    "required": ["kind", "c2pa_status", "c2pa_conformance", "is_c2pa_credential", "notice"],
+    "properties": { "claim_generator": { "const": "AIDF JSON bridge" } },
+    "if": { "required": ["locked"], "properties": { "locked": { "const": true } } },
+    "then": { "properties": { "assertions": { "maxItems": 0 } } },
+    "else": { "properties": { "signature_info": { "required": ["scope"] } } }
   }
 }

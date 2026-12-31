@@ -87,6 +87,50 @@ class ResaveTests(unittest.TestCase):
         self.assertFalse(result["valid"])
         self.assertFalse(result["eligible_for_reissue"])
 
+    def test_portable_rewrite_and_publisher_reissue(self):
+        from pypdf import PdfReader
+
+        source = self.doc.pdf_bytes[:self.doc.manifest["original_pdf_prefix_len"]]
+        portable = convert_bytes_to_aidf(source, self.original.name, keypair=self.author, portable_names=True)
+        portable.save(self.original)
+        baseline = append_state_event(self.original, "Reviewer", "note", {"text": "Portable review."})
+        registry = self.root / "portable.json"
+        approval = approve_file(self.original, registry, reviewer=self.peer,
+                                reviewed_sha256=sha(self.original), **self.keys)
+        self.config.update(approved_files=registry, checkpoint_root=approval["checkpoint_root"])
+        self.rewrite()
+        report = self.compare()
+        self.assertEqual(report["status"], "review_for_reissue", report["review_reasons"])
+        self.assertTrue(report["attachments"]["match"])
+        self.assertFalse(report["source_prefix_matches"])
+        self.assertFalse(report["valid"])
+        revision = self.issue(reviewed_sha256=report["file_sha256"])
+        self.assertEqual(revision["status"], "independent_review_required")
+        self.assertEqual(sha(self.returned), report["file_sha256"])
+        self.assertEqual(sha(self.original), report["reference_sha256"])
+        doc = load_container(self.output)
+        self.assertTrue(doc.pdf_bytes.startswith(baseline.pdf_bytes))
+        self.assertEqual(doc.pdf_bytes[:doc.manifest["original_pdf_prefix_len"]], source)
+        self.assertEqual(doc.semantic["source_pdf"], baseline.semantic["source_pdf"])
+        self.assertEqual(doc.state["events"], baseline.state["events"])
+        self.assertEqual(doc.manifest["attachment_naming"], "portable")
+        self.assertEqual(doc.xmp["manifest"], "aidf-manifest.json")
+        self.assertEqual(doc.xmp["docId"], doc.manifest["doc_id"])
+        self.assertEqual(doc.xmp["version"], doc.manifest["aidf_version"])
+        checks = verify_container(doc, self.keys["trusted_keys"])
+        self.assertTrue(checks["strict_valid"])
+        self.assertEqual(checks["source_pdf_status"], "matched")
+
+        # Check both active catalogs independently of the SDK's filename normalization.
+        reader = PdfReader(io.BytesIO(doc.pdf_bytes), strict=True)
+        expected = {f"aidf-{name}.json": raw for name, raw in doc.raw_layers.items()}
+        self.assertEqual(dict(reader.attachments), {name: [data] for name, data in expected.items()})
+        specs = [ref.get_object() for ref in reader.root_object["/AF"]]
+        self.assertEqual(len(specs), len(expected))
+        self.assertEqual({spec["/UF"]: spec["/EF"]["/F"].get_data() for spec in specs}, expected)
+        for name in ("policy", "claims", "index"):
+            self.assertEqual(doc.raw_layers[name], baseline.raw_layers[name])
+
     def test_changed_render_or_inventory_is_held(self):
         from pypdf.generic import NameObject, NumberObject
 

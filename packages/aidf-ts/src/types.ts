@@ -8,7 +8,44 @@ export interface LayerEntry {
   immutable: boolean;
 }
 
+export interface PageGeometry {
+  index: number;
+  width: number;
+  height: number;
+  unit: string;
+  label?: string;
+}
+
+export interface SourceLocation {
+  /** One-based page in the source PDF. Basic extraction can omit the box. */
+  source_page?: number;
+  /** Source PDF coordinates in points, ordered left, bottom, right, top. */
+  source_bbox?: [number, number, number, number];
+  source_method?: "pdfium" | "tesseract";
+  ocr_confidence?: number;
+}
+
+export type PdfExtraction = {
+  method: "pdf_text_streams";
+  status: "partial" | "no_text";
+  text_streams: number;
+  page_count?: number;
+  pages_without_text?: number[];
+  encoded_pages?: number[];
+  image_marker?: boolean;
+} | {
+  method: "pdfium_layout";
+  status: "complete" | "partial" | "no_text";
+  page_count: number;
+  pages_without_text: number[];
+  ocr_pages: number[];
+  ocr_language?: string;
+  mixed_content_pages?: number[];
+  region_count: number;
+};
+
 export interface AIDFManifest {
+  attachment_naming?: "legacy" | "portable";
   locked?: boolean;
   preserved_original_layout?: boolean;
   original_pdf_prefix_len?: number;
@@ -23,16 +60,20 @@ export interface AIDFManifest {
   created_at: string;
   parent_doc_id?: string | null;
   sensitivity_tags?: string[];
-  pages: Array<{ index: number; width: number; height: number; unit: string; label?: string }>;
+  /** Physical pages in new files. Older wrappers stored data-view pages here. */
+  pages: PageGeometry[];
+  /** The data view uses data_pages ?? pages for its zero-based node coordinates. */
+  data_pages?: PageGeometry[];
   layers: Record<string, LayerEntry>;
 }
 
-export interface SemanticNode {
+export interface SemanticNode extends SourceLocation {
   id: string;
   parent_id?: string | null;
   type: string;
   level?: number;
   order: number;
+  /** Zero-based data-view page. */
   page: number;
   bbox: [number, number, number, number];
   trust_zone: TrustZone;
@@ -128,7 +169,7 @@ export interface AIDFDocument {
       reader_report_sha256?: string;
     };
     source_pdf?: { length: number; sha256: string };
-    extraction?: { method: string; status: string; text_streams: number };
+    extraction?: PdfExtraction;
   };
   provenance: {
     doc_id: string;
@@ -146,9 +187,10 @@ export interface AIDFDocument {
   claims: { entities: Array<Record<string, unknown>>; assertions: Array<Record<string, unknown>> };
   index: {
     embedding_model: string;
+    projection?: "signed-feature-hash";
     dimension: number;
     summaries: { document: string; sections: Record<string, string> };
-    chunks: Array<{
+    chunks: Array<SourceLocation & {
       chunk_id: string;
       node_ids: string[];
       page: number;
@@ -156,6 +198,9 @@ export interface AIDFDocument {
       trust_zone: string;
       text: string;
       token_count: number;
+      field_boost?: number;
+      raw_vocab?: string[];
+      search_text?: string;
       terms: Record<string, number>;
       vector: number[];
     }>;

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Added `aidf diagnose`, `aidf --version` and a local `aidf export --ai` command for filtered JSON or Markdown companions.
+- Added explicit XMP discovery fields and a PDF 2.0 or newer active catalog version for incremental wrappers. `create --portable` and `convert --portable` opt into flat attachment names. Updated the Python, browser and TypeScript readers to accept both naming schemes.
+- Added synthetic model discovery trials with separate controls for visible text, identifying an AIDF file, reading embedded content and using a companion.
+
+- Preserved PDFs now report the original page count in the manifest and XMP. The viewer uses a separate page list for reflowed data. Both extractors keep the original page numbers across blank pages.
+- Group PDFium glyphs into lines and split wide gaps between cells. Compare native layout text against pypdf in page order. Basic conversion omits unreadable control codes if font decoding is unavailable.
+- Index short labels and non-Latin text even when the usual token filters remove every term. Skip separators. New C2PA mappings identify themselves as descriptive JSON.
+
 ## 0.5.1 — supervised beta
 
 - Added `aidf copy-approved` for byte-preserving distribution. Reissue supports a second reader's page hashes and rejects missing attachment catalogs. PDFKit on Intel macOS 26.7.3 removed every attachment from all eight test files on save.

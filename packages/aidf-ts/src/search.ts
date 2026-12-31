@@ -50,14 +50,22 @@ for (const grp of SYNONYM_GROUPS) {
   }
 }
 
-export function tokenizeRaw(text: string): string[] {
-  return (text.toLowerCase().match(/\$?\d+(?:[.,]\d+)?%?|[a-z][a-z0-9\-']*/g) || [])
+function searchTokens(text: string): [string[], boolean] {
+  const words = (text.toLowerCase().match(/\$?\d+(?:[.,]\d+)?%?|[a-z][a-z0-9\-']*/g) || [])
     .map(w => w.replace(/^['.-]+|['.-]+$/g, ""))
     .filter(w => (w.length > 1 || /^\d$/.test(w)) && !STOPWORDS.has(w));
+  if (words.length) return [words, false];
+  // Mirror Python's literal fallback for labels filtered out by the English tokenizer.
+  return [text.toLowerCase().normalize("NFC").match(/[\p{L}\p{N}]+/gu) || [], true];
+}
+
+export function tokenizeRaw(text: string): string[] {
+  return searchTokens(text)[0];
 }
 
 export function tokenize(text: string): string[] {
-  return tokenizeRaw(text).map(stem);
+  const [words, literal] = searchTokens(text);
+  return literal ? words : words.map(stem);
 }
 
 function editDistance(a: string, b: string, maxD = 2): number {
@@ -87,13 +95,15 @@ export async function hybridSearch(doc: AIDFDocument, query: string, topK = 5) {
   const N = Math.max(1, idx.bm25?.N || idx.chunks.length);
   const avgdl = Math.max(1, idx.bm25?.avgdl || 10);
   const df = idx.bm25?.df || {};
-  const qRaw = tokenizeRaw(query);
-  const qStems = qRaw.map(stem);
+  const [qRaw, literal] = searchTokens(query);
+  const qStems = literal ? qRaw : qRaw.map(stem);
   if (!qStems.length) return [];
 
   const expanded = new Map<string, number>();
   for (const t of qStems) expanded.set(t, 1.0);
-  for (const t of qStems) for (const s of SYN_MAP.get(t) || []) if (!expanded.has(s)) expanded.set(s, 0.52);
+  if (!literal) {
+    for (const t of qStems) for (const s of SYN_MAP.get(t) || []) if (!expanded.has(s)) expanded.set(s, 0.52);
+  }
 
   const qPhrase = qRaw.join(" ");
   const dim = idx.dimension || 256;
@@ -103,15 +113,36 @@ export async function hybridSearch(doc: AIDFDocument, query: string, topK = 5) {
     const d = await sha256Bytes(enc.encode(feat));
     qVec[(((d[0] << 24) | (d[1] << 16) | (d[2] << 8) | d[3]) >>> 0) % dim] += ((d[4] & 1) === 0 ? 1 : -1) * w;
   };
-  for (const t of new Set(qStems)) await addF(`w:${t}`, 1.0);
+  // Preserve the SDK's existing weighting for ordinary queries. New literal
+  // labels use the same full signed projection as the writer and viewer.
+  if (literal) {
+    const counts = new Map<string, number>();
+    for (const t of qStems) counts.set(t, (counts.get(t) || 0) + 1);
+    for (const [t, freq] of counts) {
+      await addF(`w:${t}`, 1 + Math.log(freq));
+      const pad = Array.from(`<${t}>`);
+      for (let i = 0; i < pad.length - 2; i++) await addF(`c:${pad.slice(i, i + 3).join("")}`, 0.25);
+    }
+    for (let i = 0; i < qStems.length - 1; i++) await addF(`b:${qStems[i]}_${qStems[i + 1]}`, 0.8);
+  } else {
+    for (const t of new Set(qStems)) await addF(`w:${t}`, 1.0);
+  }
   const norm = Math.sqrt(qVec.reduce((s, v) => s + v * v, 0));
   if (norm > 0) for (let i = 0; i < dim; i++) qVec[i] /= norm;
 
-  const out: Array<Record<string, unknown> & { node_ids: string[]; score: number; bm25: number; vecSim: number }> = [];
-  for (const ch of idx.chunks as Array<Record<string, any>>) {
-    const terms = (ch.terms || {}) as Record<string, number>;
+  type Hit = AIDFDocument["index"]["chunks"][number] & { score: number; bm25: number; vecSim: number };
+  const out: Hit[] = [];
+  for (const ch of idx.chunks) {
+    let terms = (ch.terms || {}) as Record<string, number>;
     const searchLower = String(ch.search_text || ch.text || "").toLowerCase();
-    const rawVocab = (ch.raw_vocab || tokenizeRaw(searchLower)) as string[];
+    const rawVocab = (ch.raw_vocab?.length ? ch.raw_vocab : tokenizeRaw(searchLower)) as string[];
+    if (literal) {
+      if (!Object.keys(terms).length) {
+        terms = Object.create(null);
+        for (const word of rawVocab) terms[word] = (terms[word] || 0) + 1;
+      }
+      if (!qRaw.some(t => terms[t] > 0)) continue;
+    }
     const dl = Math.max(1, Number(ch.token_count || 1));
     const fieldBoost = Number(ch.field_boost || 1.0);
 
@@ -125,7 +156,7 @@ export async function hybridSearch(doc: AIDFDocument, query: string, topK = 5) {
     }
     for (let i = 0; i < qRaw.length; i++) {
       const rw = qRaw[i], st = qStems[i];
-      if (rw.length < 4 || (terms[st] || 0) > 0) continue;
+      if (literal || rw.length < 4 || (terms[st] || 0) > 0) continue;
       const maxD = rw.length <= 6 ? 1 : 2;
       if (rawVocab.some(vw => Math.abs(vw.length - rw.length) <= maxD && editDistance(rw, vw, maxD) <= maxD)) {
         fuzzyHits++; bm25 += 1.9;

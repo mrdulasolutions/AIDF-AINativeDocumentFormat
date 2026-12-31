@@ -1,6 +1,6 @@
 # PDF layout and OCR
 
-Use the optional layout backend when an agent needs to cite an original PDF page. The default converter still uses its built-in text-stream extractor. Both modes can preserve the original PDF as the signed source prefix.
+Both extraction modes keep one section per source page, including blank pages. Use the optional layout backend for bounding boxes. The default converter reads the content streams of each active page. When raw glyph codes contain control characters, it tries font decoding with pypdf. Without a readable mapping the page stays empty and is flagged for review.
 
 ## Text PDFs
 
@@ -12,7 +12,9 @@ aidf convert report.pdf --pdf-backend layout -o report.aidf.pdf
 aidf verify report.aidf.pdf --json
 ```
 
-The layout backend reads text rectangles with [PDFium](https://pypdfium2.readthedocs.io/en/stable/python_api.html). It creates one section per original page, even when a page has no text. Each extracted region is a literal paragraph. PDF text that looks like Markdown remains literal.
+The layout backend uses [PDFium](https://pypdfium2.readthedocs.io/en/stable/python_api.html) to recover lines and glyph bounds. It keeps spaces within a line and splits wide gaps between table cells or columns. If character offsets and Unicode text lengths differ, it falls back to PDFium rectangles. Each region is a literal paragraph, including text that resembles Markdown.
+
+For preserved native layout PDFs, `visual-check` compares the words from pypdf with the extracted paragraphs in page order. Only whitespace is normalized. Missing pypdf or unreadable text can make the result inconclusive. A match covers selectable text only. Review images, occluded text and reading order separately.
 
 ## Scanned pages
 
@@ -52,6 +54,8 @@ for node in doc.semantic["nodes"]:
 
 | Field | Meaning |
 |---|---|
+| `manifest.pages`, XMP `pageCount` | Physical pages in the output PDF |
+| `manifest.data_pages` | Pages in the reflowed data view of a preserved PDF. Older files may only have `pages` for this view. |
 | `source_page` | One-based page number in the input PDF |
 | `source_bbox` | Region bounds in PDF canvas units, ordered left, bottom, right, top. The origin is normally at the lower left. |
 | `source_method` | `pdfium` for native text or `tesseract` for OCR |

@@ -14,8 +14,9 @@ from pathlib import Path
 from typing import Any, Optional
 
 from .checkpoint import _unique, read_registry, verify_checkpoint
+from .attachment_names import layer_name, portable_names
 from .container import (
-    LAYER_PATHS, _build_provenance, _json_bytes, _utc_now, load_container, verify_container,
+    _build_provenance, _json_bytes, _utc_now, load_container, verify_container,
 )
 from .crypto import HybridKeyPair, canonical_json, load_trusted_keys, sha256_hex
 from .ledger import append_edit_block
@@ -187,7 +188,7 @@ def _revision_targets(doc):
 
     reader = PdfReader(io.BytesIO(doc.pdf_bytes), strict=True)
     catalog = reader.root_object
-    pending = {LAYER_PATHS[k][0]: k for k in _REVISED}
+    pending = {layer_name(k, portable_names(doc.manifest)): k for k in _REVISED}
     objects = {}
 
     def record(ref, layer):
@@ -264,7 +265,9 @@ def _issue(doc, report, checkpoint_root, publisher):
     changes["manifest"] = _json_bytes(manifest)
     xmp = build_xmp_metadata(manifest["title"], doc_id, provenance["merkle_root"],
                              provenance["signature"]["trust_tier"], report["rendering"]["reference_pages"],
-                             ledger_height=ledger["height"])
+                             aidf_version=manifest["aidf_version"],
+                             ledger_height=ledger["height"],
+                             manifest_name=layer_name("manifest", portable_names(manifest)))
     return _replace_layers(doc, changes, xmp, ts)
 
 

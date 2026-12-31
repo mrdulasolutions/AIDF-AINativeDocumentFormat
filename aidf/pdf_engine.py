@@ -1,7 +1,6 @@
 """Zero-dependency hybrid PDF 1.7 / PDF 2.0 (/AF Associated Files) writer & reader.
 
-Produces standards-compliant PDF files that open natively in macOS Preview,
-Chrome, Firefox, Adobe Acrobat, and pdf.js while embedding AIDF JSON layers via:
+Embeds AIDF JSON layers alongside a conventional PDF page tree via:
   - /Names -> /EmbeddedFiles name tree
   - Catalog /AF array with /AFRelationship (/Data | /Supplement)
   - Catalog /Metadata XMP RDF/XML packet
@@ -12,10 +11,13 @@ from __future__ import annotations
 
 import hashlib
 import re
+import xml.etree.ElementTree as ET
 import zlib
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
+
+from .attachment_names import is_reserved
 
 
 # ---------------------------------------------------------------------------
@@ -209,6 +211,10 @@ class EmbeddedFile:
     mod_date: Optional[str] = None
 
 
+_AIDF_NS = "http://aidf.dev/ns/0.2/"
+_DC_NS = "http://purl.org/dc/elements/1.1/"
+
+
 def build_xmp_metadata(
     title: str,
     doc_id: str,
@@ -218,8 +224,11 @@ def build_xmp_metadata(
     aidf_version: str = "0.2.0",
     pq_scheme: str = "hybrid-ecdsa-p256+slh-dsa-sha2-128f",
     ledger_height: int = 1,
+    *,
+    manifest_name: str = "aidf/manifest.json",
 ) -> bytes:
     def esc(s: str) -> str:
+        s = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]", "\ufffd", s)
         return (
             s.replace("&", "&amp;")
             .replace("<", "&lt;")
@@ -231,11 +240,15 @@ def build_xmp_metadata(
 <x:xmpmeta xmlns:x="adobe:ns:meta/">
   <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
     <rdf:Description rdf:about=""
-      xmlns:dc="http://purl.org/dc/elements/1.1/"
+      xmlns:dc="{_DC_NS}"
       xmlns:pdf="http://ns.adobe.com/pdf/1.3/"
-      xmlns:aidf="http://aidf.dev/ns/0.2/">
+      xmlns:aidf="{_AIDF_NS}">
       <dc:title><rdf:Alt><rdf:li xml:lang="x-default">{esc(title)}</rdf:li></rdf:Alt></dc:title>
+      <dc:format>application/pdf</dc:format>
       <pdf:Producer>AIDF Reference Engine v{esc(aidf_version)}</pdf:Producer>
+      <aidf:format>AIDF</aidf:format>
+      <aidf:formatName>AI Native Document Format</aidf:formatName>
+      <aidf:manifest>{esc(manifest_name)}</aidf:manifest>
       <aidf:version>{esc(aidf_version)}</aidf:version>
       <aidf:docId>{esc(doc_id)}</aidf:docId>
       <aidf:merkleRoot>{esc(merkle_root)}</aidf:merkleRoot>
@@ -717,12 +730,13 @@ def read_embedded_files(pdf_bytes: bytes) -> Dict[str, bytes]:
     cat_text = _read_obj_bytes(pdf_bytes, offsets, root_num, compressed_refs=compressed_refs).decode("latin-1", errors="ignore")
 
     fspec_nums: List[int] = []
-    af_m = re.search(r"/AF\s*\[([^\]]+)\]", cat_text)
+    fields = _catalog_entries(cat_text)
+    af_m = re.fullmatch(r"\[([^\]]+)\]", fields.get("/AF", ("", ""))[1])
     if af_m:
         fspec_nums = [int(n) for n in re.findall(r"(\d+)\s+\d+\s+R", af_m.group(1))]
 
     if not fspec_nums:
-        ef_m = re.search(r"/EmbeddedFiles\s+(\d+)\s+\d+\s+R", cat_text)
+        ef_m = re.search(r"/EmbeddedFiles\s+(\d+)\s+\d+\s+R", fields.get("/Names", ("", ""))[1])
         if ef_m:
             tree_text = _read_obj_bytes(pdf_bytes, offsets, int(ef_m.group(1)), compressed_refs=compressed_refs).decode("latin-1", errors="ignore")
             fspec_nums = [int(n) for n in re.findall(r"\)\s+(\d+)\s+\d+\s+R", tree_text)]
@@ -735,7 +749,7 @@ def read_embedded_files(pdf_bytes: bytes) -> Dict[str, bytes]:
         if not name_m or not ef_ref_m:
             continue
         name = _unescape_pdf_string(name_m.group(1) or name_m.group(2))
-        if name.startswith("aidf/") and name in result:
+        if is_reserved(name) and name in result:
             raise ValueError(f"Ambiguous AIDF attachment: {name}")
         stream_obj = _read_obj_bytes(pdf_bytes, offsets, int(ef_ref_m.group(1)), compressed_refs=compressed_refs)
         _, data = _extract_stream(stream_obj)
@@ -743,25 +757,122 @@ def read_embedded_files(pdf_bytes: bytes) -> Dict[str, bytes]:
     return result
 
 
+_PDF_SPACE = re.compile(r"(?:[\x00\t\n\f\r ]|%[^\r\n]*)*")
+_PDF_TOKEN = re.compile(r"/?[^\x00\t\n\f\r ()<>\[\]{}/%]+")
+_PDF_REF = re.compile(r"\d+\s+\d+\s+R(?=[\x00\t\n\f\r ()<>\[\]{}/%]|$)")
+
+
+def _decode_name(token: str) -> str:
+    return re.sub(r"#([0-9A-Fa-f]{2})", lambda m: chr(int(m[1], 16)), token)
+
+
+def _catalog_entries(raw: str) -> dict[str, tuple[str, str]]:
+    """Index outer keys, retaining their original spelling and unmodified value bytes.
+
+    A nested /Version, a comment or a literal string must not affect the root.
+    Latin-1 is a reversible byte mapping here, not a PDF string decoder.
+    """
+    def skip(i):
+        return _PDF_SPACE.match(raw, i).end()
+
+    def value_end(i, depth=0):
+        if depth > 64 or i >= len(raw):
+            raise ValueError("Invalid or overly nested PDF catalog.")
+        if raw.startswith("<<", i) or raw[i] == "[":
+            close = "]" if raw[i] == "[" else ">>"
+            j = skip(i + len(close))
+            while not raw.startswith(close, j):
+                j = skip(value_end(j, depth + 1))
+            return j + len(close)
+        if raw[i] == "(":
+            level, j = 1, i + 1
+            while j < len(raw):
+                if raw[j] == "\\":
+                    j += 2
+                    continue
+                level += (raw[j] == "(") - (raw[j] == ")")
+                j += 1
+                if not level:
+                    return j
+            raise ValueError("Unclosed PDF catalog string.")
+        if raw[i] == "<":
+            end = raw.find(">", i + 1)
+            if end < 0:
+                raise ValueError("Unclosed PDF catalog hex string.")
+            return end + 1
+        match = _PDF_REF.match(raw, i) or _PDF_TOKEN.match(raw, i)
+        if not match:
+            raise ValueError("Malformed PDF catalog value.")
+        return match.end()
+
+    prefix = re.match(r"\s*\d+\s+\d+\s+obj\b", raw)
+    start = skip(prefix.end() if prefix else 0)
+    if not raw.startswith("<<", start):
+        raise ValueError("Could not parse source PDF /Catalog dictionary.")
+    i = skip(start + 2)
+    fields = {}
+    while not raw.startswith(">>", i):
+        match = _PDF_TOKEN.match(raw, i)
+        if not match or not raw.startswith("/", i):
+            raise ValueError("Malformed PDF catalog key or value.")
+        name = _decode_name(match[0])
+        if name in fields:
+            raise ValueError(f"Duplicate PDF catalog key {name}.")
+        begin = skip(match.end())
+        end = value_end(begin)
+        fields[name] = (match[0], raw[begin:end])
+        i = skip(end)
+    if skip(i + 2) != len(raw):
+        raise ValueError("Unexpected data after PDF catalog.")
+    return fields
+
+
+def _catalog_version(fields) -> str | None:
+    if "/Version" not in fields:
+        return None
+    value = _decode_name(fields["/Version"][1])
+    if len(value) > 127 or not re.fullmatch(r"/[1-9][0-9]*\.(?:0|[1-9][0-9]*)", value):
+        raise ValueError("Expected a direct PDF catalog /Version name such as /2.0.")
+    return value[1:]
+
+
+def read_pdf_catalog_version(pdf_bytes: bytes) -> str | None:
+    """Return the active catalog version, independent of the original PDF header."""
+    offsets, trailer, _, compressed = _parse_xref_and_trailer_full(pdf_bytes)
+    if "Root" not in trailer:
+        return None
+    raw = _read_obj_bytes(pdf_bytes, offsets, int(trailer["Root"].split()[0]), compressed)
+    return _catalog_version(_catalog_entries(raw.decode("latin-1")))
+
+
 def read_pdf_metadata(pdf_bytes: bytes) -> Dict[str, str]:
-    """Read XMP metadata fields (aidf:*) and Info dictionary summary from a PDF."""
+    """Read discovery hints from the active catalog's XMP packet."""
     offsets, trailer, _, compressed_refs = _parse_xref_and_trailer_full(pdf_bytes)
     meta: Dict[str, str] = {}
     if "Root" in trailer:
         root_num = int(trailer["Root"].split()[0])
         cat_text = _read_obj_bytes(pdf_bytes, offsets, root_num, compressed_refs=compressed_refs).decode("latin-1", errors="ignore")
-        xm = re.search(r"/Metadata\s+(\d+)\s+\d+\s+R", cat_text)
+        metadata = _catalog_entries(cat_text).get("/Metadata")
+        xm = metadata and re.fullmatch(r"(\d+)\s+\d+\s+R", metadata[1])
         if xm:
             _, raw = _extract_stream(_read_obj_bytes(pdf_bytes, offsets, int(xm.group(1)), compressed_refs=compressed_refs))
-            xml = raw.decode("utf-8", errors="ignore")
-            for tag in ("version", "docId", "merkleRoot", "trustTier", "pqScheme", "ledgerHeight", "pageCount"):
-                tm = re.search(rf"<aidf:{tag}>(.*?)</aidf:{tag}>", xml)
-                if tm:
-                    meta[tag] = tm.group(1)
-            for tag in ("part", "conformance", "rev"):
-                tm = re.search(rf"<pdfaid:{tag}>(.*?)</pdfaid:{tag}>", xml)
-                if tm:
-                    meta[f"pdfaid:{tag}"] = tm.group(1)
+            try:
+                xml = raw.decode("utf-8")
+                if "<!DOCTYPE" in xml:
+                    return {}
+                packet = ET.fromstring(xml)
+            except (UnicodeDecodeError, ET.ParseError):
+                return {}
+            for prefix, namespace, tags in (
+                ("", _AIDF_NS, ("format", "formatName", "manifest", "version", "docId", "merkleRoot",
+                                "trustTier", "pqScheme", "ledgerHeight", "pageCount")),
+                ("dc:", _DC_NS, ("format",)),
+                ("pdfaid:", "http://www.aiim.org/pdfa/ns/id/", ("part", "conformance", "rev")),
+            ):
+                for tag in tags:
+                    value = packet.findtext(f".//{{{namespace}}}{tag}")
+                    if value is not None:
+                        meta[prefix + tag] = value
     return meta
 
 
@@ -785,7 +896,7 @@ def append_embedded_file_update(
     root_num = int(trailer["Root"].split()[0])
     cat_text = _read_obj_bytes(pdf_bytes, offsets, root_num).decode("latin-1", errors="ignore")
 
-    af_m = re.search(r"/AF\s*\[([^\]]+)\]", cat_text)
+    af_m = re.fullmatch(r"\[([^\]]+)\]", _catalog_entries(cat_text).get("/AF", ("", ""))[1])
     if not af_m:
         raise ValueError("PDF does not contain an /AF array")
     fspec_nums = [int(n) for n in re.findall(r"(\d+)\s+\d+\s+R", af_m.group(1))]
@@ -876,7 +987,7 @@ def _decode_pdf_hex_string(hex_str: str) -> str:
         return ""
 
 
-def _merge_catalog(source, entries, tree_num, meta_num):
+def _merge_catalog(source, entries, tree_num, meta_num, version):
     """Preserve prior name categories, file specifications and /AF relationships."""
     import io
     try:
@@ -892,6 +1003,7 @@ def _merge_catalog(source, entries, tree_num, meta_num):
 
     reader = PdfReader(io.BytesIO(source), strict=True)
     catalog = DictionaryObject(reader.root_object)
+    catalog[NameObject("/Version")] = NameObject("/" + version)
     names = DictionaryObject(catalog["/Names"]) if "/Names" in catalog else DictionaryObject()
     tree = names["/EmbeddedFiles"] if "/EmbeddedFiles" in names else DictionaryObject()
     if not isinstance(tree, DictionaryObject) or "/Kids" in tree:
@@ -907,13 +1019,13 @@ def _merge_catalog(source, entries, tree_num, meta_num):
             raise ValueError("Cannot preserve a direct PDF file specification.")
         spec = ref.get_object()
         if not isinstance(spec, DictionaryObject) or any(
-            str(spec.get(k, "")).lower().startswith("aidf/") for k in ("/UF", "/F")
+            is_reserved(str(spec.get(k, ""))) for k in ("/UF", "/F")
         ):
             raise ValueError("Invalid or reserved AIDF file specification.")
 
     pairs = {}
     for key, ref in zip(original[::2], original[1::2]):
-        if not isinstance(key, TextStringObject) or key.lower().startswith("aidf/") or key in pairs:
+        if not isinstance(key, TextStringObject) or is_reserved(key) or key in pairs:
             raise ValueError("Ambiguous or reserved embedded filename.")
         check_spec(ref)
         pairs[key] = ref
@@ -952,6 +1064,14 @@ def attach_files_non_destructively(
 
     root_num = int(trailer["Root"].split()[0])
     cat_raw = _read_obj_bytes(source_pdf_bytes, offsets, root_num, compressed_refs=compressed_refs).decode("latin-1", errors="ignore")
+    fields = _catalog_entries(cat_raw)
+    # Appending an update cannot change the original header. Raise the active
+    # catalog to at least 2.0 without downgrading a newer declared version.
+    versions = ["2.0", _catalog_version(fields) or "2.0"]
+    header = re.match(rb"%PDF-([1-9][0-9]*\.(?:0|[1-9][0-9]*))(?:\s|$)", source_pdf_bytes[:132])
+    if header:
+        versions.append(header[1].decode("ascii"))
+    version = max(versions, key=lambda v: tuple(map(int, v.split("."))))
     m_prev = re.search(rb"startxref\s+(\d+)\s+%%EOF\s*$", source_pdf_bytes[-2048:])
     if not m_prev:
         raise ValueError("Source PDF missing startxref / %%EOF")
@@ -1012,25 +1132,22 @@ def attach_files_non_destructively(
         m_body = f"<< /Type /Metadata /Subtype /XML /Length {len(xmp_metadata)} >>\nstream\n".encode("ascii") + xmp_metadata + b"\nendstream"
         emit_obj(meta_num, m_body)
 
-    # Update Catalog dictionary while preserving all existing keys (especially /Pages!)
-    cat_dict_m = re.search(r"<<(.*)>>", cat_raw, re.DOTALL)
-    if not cat_dict_m:
-        raise ValueError("Could not parse source PDF /Catalog dictionary.")
-    cat_inner = cat_dict_m.group(1)
     # Our own empty name tree can be replaced without an extra parser.
-    blank = re.search(r"/Names << /EmbeddedFiles (\d+) 0 R >> /AF \[\]", cat_inner)
-    if blank:
+    blank = re.fullmatch(r"<< /EmbeddedFiles (\d+) 0 R >>", fields.get("/Names", ("", ""))[1])
+    if blank and fields.get("/AF", ("", ""))[1] == "[]":
         tree = _read_obj_bytes(source_pdf_bytes, offsets, int(blank[1]), compressed_refs=compressed_refs)
         if re.fullmatch(rb"\d+ 0 obj\s*<< /Names \[\] >>\s*", tree):
-            cat_inner = cat_inner[:blank.start()] + cat_inner[blank.end():]
-    if re.search(r"/(?:Names|AF)\b|#[0-9a-fA-F]{2}", cat_inner):
+            del fields["/Names"], fields["/AF"]
+    if "/Names" in fields or "/AF" in fields:
         try:
-            new_cat, new_tree = _merge_catalog(source_pdf_bytes, name_entries, ef_tree_num, meta_num)
+            new_cat, new_tree = _merge_catalog(source_pdf_bytes, name_entries, ef_tree_num, meta_num, version)
         except Exception as exc:
             raise ValueError(f"Could not preserve source PDF attachments. {exc}") from exc
     else:
+        fields["/Version"] = ("/Version", "/" + version)
         if meta_num is not None:
-            cat_inner = re.sub(r"/Metadata\s+\d+\s+\d+\s+R", "", cat_inner)
+            fields.pop("/Metadata", None)
+        cat_inner = " ".join(f"{key} {value}" for key, value in fields.values())
         af_list = " ".join(f"{n} 0 R" for n in af_nums)
         meta_part = f" /Metadata {meta_num} 0 R" if meta_num is not None else ""
         new_cat = f"<< {cat_inner.strip()} /Names << /EmbeddedFiles {ef_tree_num} 0 R >> /AF [{af_list}]{meta_part} >>".encode("latin-1")
@@ -1057,15 +1174,20 @@ def attach_files_non_destructively(
 
 
 def extract_text_from_pdf(pdf_bytes: bytes) -> List[str]:
-    """Pure-Python page text extraction from standard external PDFs.
+    """Return nonempty text streams for diagnostics, without inferring page numbers."""
+    return _text_from_objects(m.group(1) for m in re.finditer(
+        rb"\b\d+\s+\d+\s+obj\b(.*?)\bendobj\b", pdf_bytes, re.DOTALL))
+
+
+def _text_from_objects(objects) -> List[str]:
+    """Extract simple PDF text operators from each supplied stream.
 
     Walks each `obj ... endobj` independently (never bleeds across objects),
     respects `/Length` for FlateDecode binary streams, and parses literal
     `(text) Tj`, hex `<...> Tj`, kerning arrays `[(a) -200 (b)] TJ`, and `'` ops.
     """
     pages_text: List[str] = []
-    for obj_m in re.finditer(rb"\b\d+\s+\d+\s+obj\b(.*?)\bendobj\b", pdf_bytes, re.DOTALL):
-        obj_body = obj_m.group(1)
+    for obj_body in objects:
         sm = re.search(rb"stream\r?\n", obj_body)
         if not sm:
             continue
@@ -1091,7 +1213,11 @@ def extract_text_from_pdf(pdf_bytes: bytes) -> List[str]:
             continue
         chunks: List[str] = []
         pattern = r"\(([^()\\]*(?:\\.[^()\\]*)*)\)\s*(?:Tj|')|<([0-9A-Fa-f\s]+)>\s*Tj|\[([^\]]+)\]\s*TJ"
+        previous = 0
         for s_m in re.finditer(pattern, txt):
+            if previous and (txt[previous:s_m.start()].strip() or s_m.group(0).endswith("'")):
+                chunks.append("\n")
+            previous = s_m.end()
             if s_m.group(1) is not None:
                 chunks.append(_unescape_pdf_string(s_m.group(1)))
             elif s_m.group(2) is not None:
@@ -1107,7 +1233,7 @@ def extract_text_from_pdf(pdf_bytes: bytes) -> List[str]:
                     elif tok.group(3) is not None and float(tok.group(3)) < -180:
                         parts.append(" ")
                 chunks.append("".join(parts))
-        joined = "\n".join(c.strip() for c in chunks if c.strip())
+        joined = "".join(chunks).strip()
         if joined:
             pages_text.append(joined)
     return pages_text

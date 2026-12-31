@@ -23,7 +23,8 @@ from .container import (
     redact_container,
     verify_container,
 )
-from .converter import convert_file_to_aidf
+from .attachment_names import has_manifest_marker
+from .converter import convert_bytes_to_aidf
 from .crypto import load_trusted_keys, sha256_hex, write_private_json
 from .ledger import reconstruct_node_history
 from .report import build_ai_report
@@ -419,10 +420,11 @@ class AIDFMCPServer:
             out_path = self._output(args["output"])
             if in_path.suffix.lower() not in {".pdf", ".md", ".markdown", ".html", ".htm", ".txt"}:
                 raise PermissionError("MCP conversion accepts regular PDF, Markdown, HTML or text.")
-            if b"aidf/manifest.json" in in_path.read_bytes():
+            original = in_path.read_bytes()
+            if has_manifest_marker(original):
                 raise PermissionError("Use the AIDF tools for an existing container.")
-            converted = convert_file_to_aidf(
-                in_path,
+            converted = convert_bytes_to_aidf(
+                original, in_path.name,
                 title_override=args.get("title"),
                 author_name=args.get("author"),
                 preserve_layout=bool(args.get("preserve_layout", True)),

@@ -43,6 +43,8 @@ from .pdf_engine import (
     wrap_text,
     write_hybrid_pdf,
 )
+from .attachment_names import layer_name, normalize_layers, portable_names as uses_portable_names
+from .pdf_pages import page_descriptors, physical_pages
 from .standards import build_c2pa_manifest, validate_pdfa4f
 
 AIDF_VERSION = "0.2.0"
@@ -783,6 +785,7 @@ def pack_container(
     theme: Optional[Dict[str, str]] = None,
     source_pdf_bytes: Optional[bytes] = None,
     created_at: Optional[str] = None,
+    portable_names: bool = False,
 ) -> AIDFContainer:
     """Create an AIDF PDF with signed data layers, ledger and derived bridge metadata."""
     ts = created_at or _utc_now()
@@ -792,6 +795,9 @@ def pack_container(
     # Keep the source binding inside a signed layer. The manifest alone is unsigned.
     if source_pdf_bytes is not None:
         sem["source_pdf"] = {"length": len(source_pdf_bytes), "sha256": sha256_hex(source_pdf_bytes)}
+        physical = page_descriptors(physical_pages(source_pdf_bytes))
+        if sem.get("extraction", {}).get("page_count", len(physical)) != len(physical):
+            raise ValueError("Extracted page count differs from the source PDF page tree.")
     else:
         sem.pop("source_pdf", None)
 
@@ -876,12 +882,12 @@ def pack_container(
         "c2pa": c2pa_bytes,
     }
     manifest_layers: Dict[str, Any] = {}
-    for lname, (lpath, rel, imm) in LAYER_PATHS.items():
+    for lname, (_, rel, imm) in LAYER_PATHS.items():
         if lname == "manifest":
             continue
         raw = layer_payloads[lname]
         manifest_layers[lname] = {
-            "path": lpath,
+            "path": layer_name(lname, portable_names),
             "relationship": rel,
             "sha256": sha256_hex(raw),
             "size_bytes": len(raw),
@@ -903,42 +909,45 @@ def pack_container(
         "preserved_original_layout": False,
         "parent_doc_id": parent_doc_id,
         "sensitivity_tags": all_tags,
-        "pages": [
-            {"index": i, "width": p.width, "height": p.height, "unit": "pt", "label": str(i + 1)}
-            for i, p in enumerate(pages)
-        ],
+        "pages": page_descriptors(pages),
         "layers": manifest_layers,
     }
+    if portable_names:
+        manifest["attachment_naming"] = "portable"
+    if source_pdf_bytes is not None:
+        # Node page/bbox coordinates describe the reflowed data view. The
+        # manifest and XMP page count always describe the PDF a reader opens.
+        manifest["data_pages"] = manifest["pages"]
+        manifest["pages"] = physical
+        manifest["preserved_original_layout"] = True
+        manifest["original_pdf_prefix_len"] = sem["source_pdf"]["length"]
+        manifest["original_pdf_sha256"] = sem["source_pdf"]["sha256"]
     manifest_bytes = _json_bytes(manifest)
 
     embedded = [
-        EmbeddedFile("aidf/manifest.json", manifest_bytes, relationship="Data", description="AIDF container manifest", mod_date=ts),
-        EmbeddedFile("aidf/semantic.json", sem_bytes, relationship="Data", description="AIDF structured document data", mod_date=ts),
-        EmbeddedFile("aidf/provenance.json", prov_bytes, relationship="Supplement", description="AIDF Merkle tree & PQ-hybrid signature", mod_date=ts),
-        EmbeddedFile("aidf/policy.json", pol_bytes, relationship="Supplement", description="AIDF agent permissions & security scan", mod_date=ts),
-        EmbeddedFile("aidf/claims.json", clm_bytes, relationship="Data", description="AIDF JSON-LD entities & computable assertions", mod_date=ts),
-        EmbeddedFile("aidf/index.json", idx_bytes, relationship="Supplement", description="AIDF offline vector & BM25 retrieval index", mod_date=ts),
-        EmbeddedFile("aidf/state.json", state_bytes, relationship="Supplement", description="AIDF append-only living state log", mod_date=ts),
-        EmbeddedFile("aidf/ledger.json", ledger_bytes, relationship="Supplement", description="AIDF blockchain edit & provenance ledger", mod_date=ts),
-        EmbeddedFile("aidf/c2pa.json", c2pa_bytes, relationship="Supplement", description="AIDF C2PA Content Credentials bridge", mod_date=ts),
+        EmbeddedFile(layer_name("manifest", portable_names), manifest_bytes, relationship="Data", description="AIDF container manifest", mod_date=ts),
+        EmbeddedFile(layer_name("semantic", portable_names), sem_bytes, relationship="Data", description="AIDF structured document data", mod_date=ts),
+        EmbeddedFile(layer_name("provenance", portable_names), prov_bytes, relationship="Supplement", description="AIDF Merkle tree & PQ-hybrid signature", mod_date=ts),
+        EmbeddedFile(layer_name("policy", portable_names), pol_bytes, relationship="Supplement", description="AIDF agent permissions & security scan", mod_date=ts),
+        EmbeddedFile(layer_name("claims", portable_names), clm_bytes, relationship="Data", description="AIDF JSON-LD entities & computable assertions", mod_date=ts),
+        EmbeddedFile(layer_name("index", portable_names), idx_bytes, relationship="Supplement", description="AIDF offline vector & BM25 retrieval index", mod_date=ts),
+        EmbeddedFile(layer_name("state", portable_names), state_bytes, relationship="Supplement", description="AIDF append-only living state log", mod_date=ts),
+        EmbeddedFile(layer_name("ledger", portable_names), ledger_bytes, relationship="Supplement", description="AIDF blockchain edit & provenance ledger", mod_date=ts),
+        EmbeddedFile(layer_name("c2pa", portable_names), c2pa_bytes, relationship="Supplement", description="AIDF C2PA Content Credentials bridge", mod_date=ts),
     ]
     xmp_bytes = build_xmp_metadata(
         title=title,
         doc_id=doc_id,
         merkle_root=prov["merkle_root"],
         trust_tier=prov["signature"]["trust_tier"],
-        page_count=len(pages),
+        page_count=len(manifest["pages"]),
         aidf_version=AIDF_VERSION,
         pq_scheme=HYBRID_SCHEME,
         ledger_height=ledger["height"],
+        manifest_name=layer_name("manifest", portable_names),
     )
     if source_pdf_bytes is not None:
         from .pdf_engine import attach_files_non_destructively
-        manifest["preserved_original_layout"] = True
-        manifest["original_pdf_prefix_len"] = sem["source_pdf"]["length"]
-        manifest["original_pdf_sha256"] = sem["source_pdf"]["sha256"]
-        manifest_bytes = _json_bytes(manifest)
-        embedded[0] = EmbeddedFile("aidf/manifest.json", manifest_bytes, relationship="Data", description="AIDF container manifest", mod_date=ts)
         pdf_bytes = attach_files_non_destructively(source_pdf_bytes, embedded, xmp_metadata=xmp_bytes)
     else:
         pdf_bytes = write_hybrid_pdf(
@@ -965,7 +974,7 @@ def pack_container(
 
 def load_container(source: Union[str, Path, bytes]) -> AIDFContainer:
     pdf_bytes = source if isinstance(source, bytes) else Path(source).read_bytes()
-    embedded = read_embedded_files(pdf_bytes)
+    embedded, flat = normalize_layers(read_embedded_files(pdf_bytes))
     for req in ("aidf/manifest.json", "aidf/semantic.json", "aidf/provenance.json", "aidf/policy.json"):
         if req not in embedded:
             raise ValueError(f"Not a valid AIDF container; missing {req}")
@@ -976,6 +985,9 @@ def load_container(source: Union[str, Path, bytes]) -> AIDFContainer:
         return default, _json_bytes(default)
 
     manifest_raw = embedded["aidf/manifest.json"]
+    manifest = json.loads(manifest_raw.decode("utf-8"))
+    if not isinstance(manifest, dict) or uses_portable_names(manifest) != flat:
+        raise ValueError("AIDF attachment names disagree with the manifest.")
     semantic_raw = embedded["aidf/semantic.json"]
     prov_raw = embedded["aidf/provenance.json"]
     policy_raw = embedded["aidf/policy.json"]
@@ -1000,7 +1012,7 @@ def load_container(source: Union[str, Path, bytes]) -> AIDFContainer:
 
     return AIDFContainer(
         pdf_bytes=pdf_bytes,
-        manifest=json.loads(manifest_raw.decode("utf-8")),
+        manifest=manifest,
         semantic=json.loads(semantic_raw.decode("utf-8")),
         provenance=json.loads(prov_raw.decode("utf-8")),
         policy=json.loads(policy_raw.decode("utf-8")),
@@ -1048,7 +1060,7 @@ def verify_container(container: AIDFContainer, trusted_keys: Any = None) -> Dict
     for lname in ("semantic", "policy", "claims", "index"):
         meta = layers.get(lname, {})
         raw = container.raw_layers[lname]
-        if (meta.get("immutable") is not True or meta.get("path") != LAYER_PATHS[lname][0]
+        if (meta.get("immutable") is not True or meta.get("path") != layer_name(lname, uses_portable_names(container.manifest))
                 or sha256_hex(raw) != meta.get("sha256") or len(raw) != meta.get("size_bytes")
                 or canonical_json(json.loads(raw)) != canonical_json(getattr(container, lname))):
             layer_mismatches.append(lname)
@@ -1206,6 +1218,11 @@ def verify_container(container: AIDFContainer, trusted_keys: Any = None) -> Dict
     else:
         if checks["source_pdf_status"] == "legacy_unbound":
             review.append("source_pdf_unbound")
+        if container.manifest.get("preserved_original_layout"):
+            count = (checks["extraction"] or {}).get("page_count")
+            if count is not None and (len(container.manifest.get("pages", [])) != count
+                                      or str(container.xmp.get("pageCount", count)) != str(count)):
+                review.append("page_count_mismatch")
         if (checks["extraction"] or {}).get("status") == "no_text":
             review.append("no_extracted_text")
         if (checks["extraction"] or {}).get("pages_without_text"):
@@ -1250,7 +1267,7 @@ def _extract_source_pdf_bytes(container: AIDFContainer) -> Optional[bytes]:
                 raise ValueError("Source PDF does not match the manifest.")
             return prefix
     # Fallback for wrapped PDFs created before prefix length was stored
-    aidf_pos = container.pdf_bytes.find(b"aidf/manifest.json")
+    aidf_pos = container.pdf_bytes.find(layer_name("manifest", uses_portable_names(container.manifest)).encode("ascii"))
     if aidf_pos != -1:
         eof_pos = container.pdf_bytes.rfind(b"%%EOF", 0, aidf_pos)
         if eof_pos != -1:
@@ -1288,6 +1305,7 @@ def _rebuild_preserving_origin(
         existing_ledger=container.ledger,
         theme=container.manifest.get("theme"),
         source_pdf_bytes=_extract_source_pdf_bytes(container),
+        portable_names=uses_portable_names(container.manifest),
         created_at=ts,
     )
 
@@ -1573,6 +1591,7 @@ def _finalize_with_ledger(rebuilt: AIDFContainer, new_ledger: Dict[str, Any], ts
     c2pa_bytes = _json_bytes(new_c2pa)
 
     manifest = copy.deepcopy(rebuilt.manifest)
+    flat = uses_portable_names(manifest)
     manifest["layers"]["ledger"]["sha256"] = sha256_hex(ledger_bytes)
     manifest["layers"]["ledger"]["size_bytes"] = len(ledger_bytes)
     manifest["layers"]["c2pa"]["sha256"] = sha256_hex(c2pa_bytes)
@@ -1595,10 +1614,11 @@ def _finalize_with_ledger(rebuilt: AIDFContainer, new_ledger: Dict[str, Any], ts
         doc_id=manifest["doc_id"],
         merkle_root=rebuilt.provenance["merkle_root"],
         trust_tier=rebuilt.provenance["signature"]["trust_tier"],
-        page_count=len(pages),
+        page_count=len(manifest["pages"]),
         aidf_version=AIDF_VERSION,
         pq_scheme=HYBRID_SCHEME,
         ledger_height=new_ledger["height"],
+        manifest_name=layer_name("manifest", flat),
     )
     raw_layers = dict(rebuilt.raw_layers)
     raw_layers["manifest"] = manifest_bytes
@@ -1606,8 +1626,8 @@ def _finalize_with_ledger(rebuilt: AIDFContainer, new_ledger: Dict[str, Any], ts
     raw_layers["c2pa"] = c2pa_bytes
 
     embedded = [
-        EmbeddedFile(path, raw_layers[name], relationship=rel, description=f"AIDF {name} layer", mod_date=ts)
-        for name, (path, rel, _) in LAYER_PATHS.items()
+        EmbeddedFile(layer_name(name, flat), raw_layers[name], relationship=rel, description=f"AIDF {name} layer", mod_date=ts)
+        for name, (_, rel, _) in LAYER_PATHS.items()
     ]
     source_pdf_bytes = _extract_source_pdf_bytes(rebuilt)
     if source_pdf_bytes:
@@ -1684,7 +1704,8 @@ def append_state_event(
     state["revision"] = int(state.get("revision", 1)) + 1
     state["head_event_hash"] = event_core["event_hash"]
 
-    updated_pdf = append_embedded_file_update(container.pdf_bytes, "aidf/state.json", _json_bytes(state))
+    state_name = layer_name("state", uses_portable_names(container.manifest))
+    updated_pdf = append_embedded_file_update(container.pdf_bytes, state_name, _json_bytes(state))
     target = Path(output_path) if output_path else Path(pdf_path)
     target.write_bytes(updated_pdf)
     return load_container(target)
@@ -1768,6 +1789,7 @@ def redact_container(
     new_title = container.manifest["title"] + " [REDACTED]"
     rebuilt = pack_container(
         title=new_title,
+        portable_names=uses_portable_names(container.manifest),
         subtitle=container.manifest.get("subtitle", ""),
         authors=container.manifest.get("authors"),
         semantic=sem,

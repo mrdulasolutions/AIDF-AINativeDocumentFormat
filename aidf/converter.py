@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 from .container import AIDFContainer, pack_container
 from .crypto import HybridKeyPair, KeyPair
-from .pdf_engine import extract_text_from_pdf
+from .pdf_pages import basic_regions
 
 
 def _sensitivity_tags(text: str) -> List[str]:
@@ -24,10 +24,13 @@ def _sensitivity_tags(text: str) -> List[str]:
     return tags
 
 
-def _layout_semantic(data: bytes, title: str, ocr: bool, language: str) -> Dict[str, Any]:
-    from .layout import extract_layout
+def _pdf_semantic(data: bytes, title: str, ocr: bool, language: str, backend: str) -> Dict[str, Any]:
+    if backend == "layout" or ocr:
+        from .layout import extract_layout
 
-    pages, extraction = extract_layout(data, ocr=ocr, ocr_language=language)
+        pages, extraction = extract_layout(data, ocr=ocr, ocr_language=language)
+    else:
+        pages, extraction = basic_regions(data)
     nodes: List[Dict[str, Any]] = []
 
     def append(node_id: str, kind: str, parent: Optional[Dict[str, Any]], text: str, **fields: Any):
@@ -241,6 +244,7 @@ def convert_bytes_to_aidf(
     pdf_backend: str = "basic",
     ocr: bool = False,
     ocr_language: str = "eng",
+    portable_names: bool = False,
 ) -> AIDFContainer:
     """Convert raw PDF, Markdown, HTML, or TXT bytes into an AIDF v0.2 PQ-hybrid Smart Document.
 
@@ -249,49 +253,25 @@ def convert_bytes_to_aidf(
     """
     path = Path(filename)
     ext = path.suffix.lower()
-    source_pdf_bytes: Optional[bytes] = None
     if pdf_backend not in ("basic", "layout"):
         raise ValueError("pdf_backend must be 'basic' or 'layout'.")
-    if pdf_backend == "layout" or ocr:
-        if ext != ".pdf" and not data.startswith(b"%PDF-"):
-            raise ValueError("Layout and OCR options require PDF input.")
+    is_pdf = ext == ".pdf" or data.startswith(b"%PDF-")
+    if (pdf_backend == "layout" or ocr) and not is_pdf:
+        raise ValueError("Layout and OCR options require PDF input.")
+    if is_pdf:
         title = title_override or path.stem
         return pack_container(
             title=title,
             subtitle=f"Converted from {path.name} (PDF)",
-            semantic=_layout_semantic(data, title, ocr, ocr_language),
+            semantic=_pdf_semantic(data, title, ocr, ocr_language, pdf_backend),
             authors=[author_name] if author_name else None,
             keypair=keypair,
             sources=[{"name": path.name, "kind": "pdf", "bytes": len(data)}],
             source_pdf_bytes=data if preserve_layout else None,
+            portable_names=portable_names,
         )
 
-    if ext == ".pdf" or data.startswith(b"%PDF-"):
-        if preserve_layout:
-            source_pdf_bytes = data
-        pages_text = extract_text_from_pdf(data)
-        if not pages_text:
-            md_text = (
-                f"# {title_override or path.stem}\n\n"
-                "We opened this PDF, but it looks like a scanned image without selectable text yet. "
-                "Add OCR text or type/paste the content in the Edit tab to make it fully searchable."
-            )
-        else:
-            parts = [f"# {title_override or path.stem}"]
-            for idx, ptxt in enumerate(pages_text):
-                # Merge short broken lines lightly into readable paragraphs
-                paras = [p.strip() for p in re.split(r"\n{2,}", ptxt) if p.strip()]
-                parts.append(f"\n## Page {idx + 1}\n")
-                for para in paras:
-                    lines = [ln.strip() for ln in para.splitlines() if ln.strip()]
-                    if len(lines) <= 4 and all(len(ln) < 90 for ln in lines):
-                        for ln in lines:
-                            parts.append(ln + "\n")
-                    else:
-                        parts.append(" ".join(lines) + "\n")
-            md_text = "\n".join(parts)
-        source_kind = "pdf"
-    elif ext == ".typ":
+    if ext == ".typ":
         # If Typst CLI is installed locally, compile to a gorgeous PDF and wrap non-destructively!
         typst_bin = shutil.which("typst")
         if typst_bin and preserve_layout:
@@ -309,6 +289,7 @@ def convert_bytes_to_aidf(
                         title_override=title_override,
                         author_name=author_name,
                         preserve_layout=True,
+                        portable_names=portable_names,
                     )
         md_text = _typst_to_markdown(data.decode("utf-8", errors="replace"))
         source_kind = "typst"
@@ -320,14 +301,6 @@ def convert_bytes_to_aidf(
         source_kind = "markdown" if ext in (".md", ".markdown") else "text"
 
     parsed_title, semantic = _parse_markdown_to_semantic(md_text)
-    if source_kind == "pdf":
-        semantic["extraction"] = {
-            "method": "pdf_text_streams",
-            "status": "partial" if pages_text else "no_text",
-            "text_streams": len(pages_text),
-            # The basic stream parser cannot recover text rendered inside images.
-            "image_marker": bool(re.search(rb"/Subtype\s*/Image\b", data)),
-        }
     final_title = title_override or (parsed_title if parsed_title != "Converted Document" else path.stem)
     authors = [author_name] if author_name else None
 
@@ -338,7 +311,7 @@ def convert_bytes_to_aidf(
         semantic=semantic,
         keypair=keypair,
         sources=[{"name": path.name, "kind": source_kind, "bytes": len(data)}],
-        source_pdf_bytes=source_pdf_bytes,
+        portable_names=portable_names,
     )
 
 
@@ -351,6 +324,7 @@ def convert_file_to_aidf(
     pdf_backend: str = "basic",
     ocr: bool = False,
     ocr_language: str = "eng",
+    portable_names: bool = False,
 ) -> AIDFContainer:
     """Convert an existing Markdown, HTML, TXT, or standard PDF file into AIDF v0.2."""
     path = Path(input_path)
@@ -364,4 +338,5 @@ def convert_file_to_aidf(
         pdf_backend=pdf_backend,
         ocr=ocr,
         ocr_language=ocr_language,
+        portable_names=portable_names,
     )

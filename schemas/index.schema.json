@@ -7,6 +7,7 @@
   "properties": {
     "aidf_version": { "type": "string" },
     "embedding_model": { "type": "string" },
+    "projection": { "const": "signed-feature-hash" },
     "dimension": { "type": "integer", "minimum": 1 },
     "normalization": { "type": "string", "const": "l2" },
     "summaries": {

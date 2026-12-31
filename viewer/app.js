@@ -255,13 +255,19 @@ async function parseAidfPdf(arrayBuffer) {
 
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const embedded = {};
+  let naming;
   for (const fn of fspecNums) {
     const fobj = readObjectRange(pdfBytes, offsets, fn);
     const nm = fobj.text.match(/\/UF\s*\(([^)]*)\)|\/F\s*\(([^)]*)\)/);
     const refm = fobj.text.match(/\/EF\s*<<[^>]*(?:\/UF|\/F)\s+(\d+)\s+\d+\s+R/);
     if (!nm || !refm) continue;
-    const name = unescapePdfString(nm[1] || nm[2]);
-    if (!/^aidf\/[a-z]+\.json$/.test(name)) continue;
+    const path = unescapePdfString(nm[1] || nm[2]);
+    const match = /^aidf([/-])(manifest|semantic|provenance|policy|claims|index|state|ledger|c2pa|lock)\.json$/.exec(path);
+    if (!match) continue;
+    const mode = match[1] === "-" ? "portable" : "legacy";
+    if (naming && naming !== mode) throw new Error("Mixed AIDF attachment naming.");
+    naming = mode;
+    const name = "aidf/" + match[2] + ".json";
     if (Object.hasOwn(embedded, name)) throw new Error(`Ambiguous AIDF attachment: ${name}`);
     embedded[name] = decoder.decode(await extractStreamBytes(pdfBytes, readObjectRange(pdfBytes, offsets, parseInt(refm[1], 10))));
   }
@@ -274,6 +280,9 @@ async function parseAidfPdf(arrayBuffer) {
       rawLayers[ln] = embedded[`aidf/${ln}.json`];
       layers[ln] = JSON.parse(rawLayers[ln]);
     }
+  }
+  if ((layers.manifest.attachment_naming ?? "legacy") !== naming) {
+    throw new Error("AIDF attachment names disagree with the manifest.");
   }
   return { pdfBytes, revisions, rawLayers, layers };
 }
@@ -436,7 +445,7 @@ async function verifyAllInBrowser(layers, rawLayers, pdfBytes) {
   for (const ln of ["claims", "index", "policy", "semantic"]) {
     const raw = rawLayers[ln], entry = layers.manifest.layers[ln];
     if (raw === undefined) throw new Error(`Missing signed layer: ${ln}`);
-    if (entry?.immutable !== true || entry.path !== `aidf/${ln}.json` ||
+    if (entry?.immutable !== true || entry.path !== `aidf${layers.manifest.attachment_naming === "portable" ? "-" : "/"}${ln}.json` ||
         entry.size_bytes !== new TextEncoder().encode(raw).length ||
         entry.sha256 !== await sha256Hex(raw) ||
         canonicalJson(JSON.parse(raw)) !== canonicalJson(layers[ln])) manifestOk = false;
@@ -610,12 +619,19 @@ function getActiveSemantic() {
   return clone;
 }
 
-function tokenizeRaw(text) {
-  return (text.toLowerCase().match(/\$?\d+(?:[.,]\d+)?%?|[a-z][a-z0-9\-']*/g) || [])
+function searchTokens(text) {
+  const words = (text.toLowerCase().match(/\$?\d+(?:[.,]\d+)?%?|[a-z][a-z0-9\-']*/g) || [])
     .map(w => w.replace(/^['.-]+|['.-]+$/g, ""))
     .filter(w => (w.length > 1 || /^\d$/.test(w)) && !STOPWORDS.has(w));
+  if (words.length) return [words, false];
+  // Mirror Python's literal fallback for labels filtered out by the English tokenizer.
+  return [text.toLowerCase().normalize("NFC").match(/[\p{L}\p{N}]+/gu) || [], true];
 }
-function tokenize(text) { return tokenizeRaw(text).map(stemWord); }
+function tokenizeRaw(text) { return searchTokens(text)[0]; }
+function tokenize(text) {
+  const [words, literal] = searchTokens(text);
+  return literal ? words : words.map(stemWord);
+}
 
 function expandTerms(qStems) {
   const weights = new Map();
@@ -655,9 +671,9 @@ async function runHybridSearch(query) {
   if (!idx?.chunks?.length || !query.trim()) return [];
   const N = Math.max(1, idx.bm25?.N || idx.chunks.length);
   const avgdl = Math.max(1, idx.bm25?.avgdl || 10), df = idx.bm25?.df || {};
-  const qRaw = tokenizeRaw(query), qStems = qRaw.map(stemWord);
+  const [qRaw, literal] = searchTokens(query), qStems = literal ? qRaw : qRaw.map(stemWord);
   if (!qStems.length) return [];
-  const expanded = expandTerms(qStems);
+  const expanded = literal ? new Map(qStems.map(t => [t, 1])) : expandTerms(qStems);
   const qPhrase = qRaw.join(" ");
   const qBigrams = []; for (let i = 0; i < qRaw.length - 1; i++) qBigrams.push(`${qRaw[i]} ${qRaw[i + 1]}`);
 
@@ -670,7 +686,7 @@ async function runHybridSearch(query) {
   const qCounts = new Map(); for (const t of qStems) qCounts.set(t, (qCounts.get(t) || 0) + 1);
   for (const [t, f] of qCounts) {
     await addF(`w:${t}`, 1 + Math.log(f));
-    const pad = `<${t}>`; for (let k = 0; k < pad.length - 2; k++) await addF(`c:${pad.slice(k, k + 3)}`, 0.25);
+    const pad = Array.from(`<${t}>`); for (let k = 0; k < pad.length - 2; k++) await addF(`c:${pad.slice(k, k + 3).join("")}`, 0.25);
   }
   for (let k = 0; k < qStems.length - 1; k++) await addF(`b:${qStems[k]}_${qStems[k + 1]}`, 0.8);
   const norm = Math.sqrt(qVec.reduce((s, v) => s + v * v, 0));
@@ -679,9 +695,16 @@ async function runHybridSearch(query) {
   const uniqueQ = new Set(qStems).size || 1;
   const out = [];
   for (const ch of idx.chunks) {
-    const terms = ch.terms || {};
+    let terms = ch.terms || {};
     const searchLower = (ch.search_text || ch.text || "").toLowerCase();
-    const rawVocab = ch.raw_vocab || tokenizeRaw(searchLower);
+    const rawVocab = ch.raw_vocab?.length ? ch.raw_vocab : tokenizeRaw(searchLower);
+    if (literal) {
+      if (!Object.keys(terms).length) {
+        terms = Object.create(null);
+        for (const word of rawVocab) terms[word] = (terms[word] || 0) + 1;
+      }
+      if (!qRaw.some(t => terms[t] > 0)) continue;
+    }
     const dl = Math.max(1, ch.token_count || 1);
     const fieldBoost = Number(ch.field_boost || 1.0);
 
@@ -698,7 +721,7 @@ async function runHybridSearch(query) {
 
     for (let i = 0; i < qRaw.length; i++) {
       const rw = qRaw[i], st = qStems[i];
-      if (rw.length < 4 || (terms[st] || 0) > 0) continue;
+      if (literal || rw.length < 4 || (terms[st] || 0) > 0) continue;
       const maxD = rw.length <= 6 ? 1 : 2;
       for (const vw of rawVocab) {
         if (Math.abs(vw.length - rw.length) > maxD) continue;
@@ -775,12 +798,49 @@ function renderBarChartSvg(fig, w, h) {
   return out + `</svg>`;
 }
 
+// Node page indexes and boxes always describe the Sections canvas. Older
+// wrappers stored those dimensions directly in manifest.pages.
+function dataPages(m) {
+  return m.data_pages || m.pages;
+}
+
+function documentPageCounts(m, semantic) {
+  if (!m.preserved_original_layout || m.locked) return { pages: m.pages.length };
+  const physical = m.data_pages ? m.pages.length : semantic?.extraction?.page_count;
+  return {
+    pages: Number.isSafeInteger(physical) && physical > 0 ? physical : null,
+    data_pages: dataPages(m).length,
+  };
+}
+
+function documentPageLabel(m, semantic) {
+  const { pages, data_pages } = documentPageCounts(m, semantic);
+  const count = pages ?? data_pages;
+  const kind = pages == null ? "data " : m.preserved_original_layout ? "PDF " : "";
+  return `${count} ${kind}page${count === 1 ? "" : "s"}`;
+}
+
+function nodePageLabel(node) {
+  if (Number.isSafeInteger(node.source_page) && node.source_page > 0) return `Source page ${node.source_page}`;
+  const kind = state.layers.manifest?.preserved_original_layout ? "Data page" : "Page";
+  return `${kind} ${Number(node.page) + 1}`;
+}
+
+function locatedFindings(findings) {
+  if (!findings.length) return [];
+  const nodes = new Map((state.layers.semantic?.nodes || []).map(n => [n.id, n]));
+  return findings.map(f => {
+    const node = nodes.get(f.node_id);
+    return node ? { ...f, page: node.page, source_page: node.source_page } : f;
+  });
+}
+
 function fitPageScale() {
   const scroll = document.getElementById("canvasScroll");
   const wrap = document.getElementById("pageScaleWrap");
   const stage = document.getElementById("pageStage");
   if (!scroll || !wrap || !stage || !state.layers.manifest) return;
-  const pm = state.layers.manifest.pages[state.currentPage] || { width: 612, height: 792 };
+  const pm = dataPages(state.layers.manifest)[state.currentPage] || { width: 612, height: 792 };
   const availW = Math.max(280, scroll.clientWidth - 40);
   const scale = Math.min(1.0, availW / pm.width);
   stage.style.transform = `scale(${scale})`;
@@ -940,10 +1000,13 @@ function renderCurrentPage() {
   if (state.isRegularPdf || (state.viewMode === "native" && !(state.layers.lock || state.layers.manifest?.locked))) return;
   const stage = document.getElementById("pageStage");
   if (!state.layers.manifest) return;
-  const m = state.layers.manifest, pages = m.pages, pm = pages[state.currentPage] || { width: 612, height: 792 };
+  const m = state.layers.manifest, pages = dataPages(m);
+  state.currentPage = Math.max(0, Math.min(state.currentPage, pages.length - 1));
+  const pm = pages[state.currentPage] || { width: 612, height: 792 };
+  const indicator = `${m.preserved_original_layout && !m.locked ? "Data page" : "Page"} ${state.currentPage + 1} of ${pages.length}`;
   stage.style.width = `${pm.width}px`; stage.style.height = `${pm.height}px`;
   stage.classList.toggle("show-overlays", document.getElementById("toggleOverlays").checked);
-  document.getElementById("pageIndicator").textContent = `Page ${state.currentPage + 1} of ${pages.length}`;
+  document.getElementById("pageIndicator").textContent = indicator;
   document.getElementById("prevPage").disabled = state.currentPage <= 0;
   document.getElementById("nextPage").disabled = state.currentPage >= pages.length - 1;
 
@@ -1042,7 +1105,7 @@ function renderCurrentPage() {
 
     html += `<div class="pdf-node zone-${esc(n.trust_zone)}${state.selectedNodeId === n.id ? " selected" : ""}" data-node-id="${esc(n.id)}" style="left:${left}px;top:${top}px;width:${w}px;height:${h}px;${style}"><span class="edit-chip">Click to edit</span>${inner}</div>`;
   }
-  html += `<div class="page-footer-bar"><span>Protected with digital locks &amp; edit history</span><span>Page ${state.currentPage + 1} of ${pages.length}</span></div>`;
+  html += `<div class="page-footer-bar"><span>Protected with digital locks &amp; edit history</span><span>${esc(indicator)}</span></div>`;
   stage.innerHTML = html;
   fitPageScale();
 
@@ -1065,6 +1128,9 @@ function jumpToNode(nodeId) {
   const node = state.layers.semantic?.nodes.find(n => n.id === nodeId);
   if (!node) return;
   state.selectedNodeId = nodeId;
+  // A search result points to a node on the data canvas, even if the
+  // source citation refers to a different physical page in the native PDF.
+  state.viewMode = "smart";
   if (state.currentPage !== node.page) state.currentPage = node.page;
   renderCurrentPage();
   const el = document.querySelector(`.pdf-node[data-node-id="${CSS.escape(nodeId)}"]`);
@@ -1079,7 +1145,7 @@ function syncLiveAiReport() {
   if (!state.layers.manifest || !state.verification) return;
   const m = state.layers.manifest, v = state.verification;
   const scan = state.layers.policy?.security_scan || {};
-  const findings = scan.findings || [];
+  const findings = locatedFindings(scan.findings || []);
   const flaggedSections = [...new Set(findings.map(f => f.node_id))];
   const clm = v.claimsReport;
   const allOk = v.sigOk && v.merkleOk && v.ledgerOk && v.stateChainOk && clm.failed === 0;
@@ -1093,7 +1159,7 @@ function syncLiveAiReport() {
       title: m.title,
       subtitle: m.subtitle || "",
       doc_id: m.doc_id,
-      pages: m.pages.length,
+      ...documentPageCounts(m, state.layers.semantic),
       theme: m.theme?.name || "midnight",
       preserved_original_layout: Boolean(m.preserved_original_layout),
       pdf_revisions: state.revisions,
@@ -1126,6 +1192,7 @@ function syncLiveAiReport() {
         explanation: (SCAN_PLAIN[f.rule_id] || {}).desc || "",
         node_id: f.node_id,
         page: f.page + 1,
+        source_page: f.source_page,
         snippet: f.snippet,
       })),
     },
@@ -1154,6 +1221,7 @@ function syncLiveAiReport() {
       results: (state.searchResults || []).map(r => ({
         confidence: r.confidence,
         page: r.page + 1,
+        source_page: r.source_page,
         node_ids: r.node_ids,
         snippet: r.snippet || r.text,
         score: Number(r.score.toFixed(3)),
@@ -1395,7 +1463,7 @@ function renderSummaryTab(root) {
     <div class="card">
       <div class="card-header">
         <h3 class="card-title">About this document</h3>
-        <span class="badge badge-muted">${m.pages.length} page${m.pages.length === 1 ? "" : "s"}</span>
+        <span class="badge badge-muted">${esc(documentPageLabel(m, state.layers.semantic))}</span>
       </div>
       <p style="margin:0;color:var(--ink-2);font-size:13px;line-height:1.6">${esc(summaryText)}</p>
       <div class="card-footer-actions">
@@ -1549,16 +1617,16 @@ function renderAskTab(root) {
   const top = state.searchResults[0];
   const answerCard = top ? `
     <div class="answer-banner" data-jump="${esc(top.node_ids[0])}" style="cursor:pointer">
-      <div class="answer-k">${esc(top.confidence || "Best match")} · Page ${top.page + 1}</div>
+      <div class="answer-k">${esc(top.confidence || "Best match")} · ${esc(nodePageLabel(top))}</div>
       <div class="answer-v">${highlightText(top.snippet || top.text, top.highlights)}</div>
-      <div class="answer-src"><span>${top.trust_zone === "QUARANTINED" ? "Flagged risky note" : "Found inside this document"}</span><span class="link-btn" style="padding:0">Show on page →</span></div>
+      <div class="answer-src"><span>${top.trust_zone === "QUARANTINED" ? "Flagged risky note" : "Found inside this document"}</span><span class="link-btn" style="padding:0">Show section →</span></div>
     </div>` : "";
 
   const resultsHtml = state.searchResults.length
     ? state.searchResults.map((r, i) => `
       <div class="result-card${i === 0 ? " is-best" : ""}" data-jump="${esc(r.node_ids[0])}">
         <div class="result-top">
-          <span class="result-title">${esc(r.confidence || "Match")} · Page ${r.page + 1}</span>
+          <span class="result-title">${esc(r.confidence || "Match")} · ${esc(nodePageLabel(r))}</span>
           ${r.trust_zone === "QUARANTINED" ? `<span class="badge badge-danger">Flagged text</span>` : `<span class="badge ${i === 0 ? "badge-info" : "badge-muted"}">${esc(NODE_TYPE_PLAIN[r.node_type] || "Section")}</span>`}
         </div>
         <div class="result-text">${highlightText(r.text, r.highlights)}</div>
@@ -1629,7 +1697,7 @@ function renderEditTab(root) {
     <div class="card" style="border-color:var(--accent-border)">
       <div class="card-header">
         <div>
-          <h3 class="card-title">Edit: ${esc(NODE_TYPE_PLAIN[sel.type] || sel.type)} (Page ${sel.page + 1})</h3>
+          <h3 class="card-title">Edit: ${esc(NODE_TYPE_PLAIN[sel.type] || sel.type)} (${esc(nodePageLabel(sel))})</h3>
           <p class="card-sub">When you save, we seal your change into the permanent History.</p>
         </div>
         ${state.showTech ? `<span class="badge badge-muted mono">${esc(sel.id)}</span>` : ""}
@@ -1721,7 +1789,7 @@ function renderEditTab(root) {
       <div class="node-picker">
         ${nodes.map(n => `
           <div class="pick-item${sel && sel.id === n.id ? " selected" : ""}" data-jump="${esc(n.id)}">
-            <strong>${esc(NODE_TYPE_PLAIN[n.type] || n.type)} · Page ${n.page + 1}${state.showTech ? ` · ${esc(n.id)}` : ""}</strong>
+            <strong>${esc(NODE_TYPE_PLAIN[n.type] || n.type)} · ${esc(nodePageLabel(n))}${state.showTech ? ` · ${esc(n.id)}` : ""}</strong>
             ${esc(n.text.slice(0, 110))}${n.text.length > 110 ? "…" : ""}
           </div>`).join("")}
       </div>
@@ -1918,7 +1986,7 @@ function renderHistoryTab(root) {
 
 function renderRulesTab(root) {
   const pol = state.layers.policy, scan = pol.security_scan || {};
-  const findings = scan.findings || [];
+  const findings = locatedFindings(scan.findings || []);
   const entries = Object.entries(pol.capabilities || {});
   const enforcedEntries = entries.filter(([k]) => RULE_PLAIN[k]?.enforced);
   const advisoryEntries = entries.filter(([k]) => !RULE_PLAIN[k]?.enforced);
@@ -1940,7 +2008,7 @@ function renderRulesTab(root) {
         const plain = SCAN_PLAIN[f.rule_id] || { title: "Unusual text flagged", desc: "This section was flagged for extra care." };
         return `
           <div class="alert-item" data-jump="${esc(f.node_id)}">
-            <div class="alert-title">${esc(plain.title)} · Page ${f.page + 1}</div>
+            <div class="alert-title">${esc(plain.title)} · ${esc(nodePageLabel(f))}</div>
             <div class="alert-desc">${esc(plain.desc)}</div>
             <div style="font-size:12px;color:#991b1b;font-weight:600;margin-top:6px">Jump to section →</div>
             ${state.showTech ? `<div class="tech-meta" style="color:#991b1b">rule=${esc(f.rule_id)} · match="${esc(f.match)}" · severity=${esc(f.severity)}</div>` : ""}
@@ -2215,7 +2283,7 @@ async function handleIncomingFile(file) {
       showToast(`Opened Smart Document "${file.name}"`);
       return;
     } catch (err) {
-      if (latin1(new Uint8Array(buf)).includes("aidf/manifest.json")) {
+      if (/aidf[/-]manifest\.json/.test(latin1(new Uint8Array(buf)))) {
         showToast("Could not verify AIDF data. Open the original file for review.");
         return;
       }
@@ -2287,7 +2355,7 @@ function setSidebarCollapsed(collapsed) {
 async function init() {
   document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => { state.activeTab = b.dataset.tab; renderInspector(); }));
   document.getElementById("prevPage").addEventListener("click", () => { if (state.currentPage > 0) { state.currentPage--; renderCurrentPage(); } });
-  document.getElementById("nextPage").addEventListener("click", () => { if (state.currentPage < state.layers.manifest.pages.length - 1) { state.currentPage++; renderCurrentPage(); } });
+  document.getElementById("nextPage").addEventListener("click", () => { if (state.currentPage < dataPages(state.layers.manifest).length - 1) { state.currentPage++; renderCurrentPage(); } });
   document.getElementById("toggleOverlays").addEventListener("change", renderCurrentPage);
   document.getElementById("toggleSidebarBtn").addEventListener("click", () => {
     const ws = document.getElementById("dropZone");

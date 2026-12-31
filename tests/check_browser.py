@@ -8,7 +8,7 @@ From outside the source tree in an isolated virtual environment, run
 
 To use cached executables instead of the browser install step, set
 AIDF_TEST_CHROMIUM_EXECUTABLE and AIDF_TEST_WEBKIT_EXECUTABLE.
-Only the bundled Atlas example and a temporary empty library are used.
+Only the bundled Atlas example, synthetic page metadata and an empty library are used.
 """
 
 import functools
@@ -23,6 +23,61 @@ from unittest.mock import patch
 from playwright.sync_api import expect, sync_playwright
 
 from aidf import cli
+
+
+def check_page_navigation(page):
+    """Exercise both directions of the physical versus data page count mismatch."""
+    page.evaluate("""() => {
+        const node = {id: "reference", type: "paragraph", text: "Third source page",
+                      page: 0, source_page: 3, bbox: [45, 515, 500, 550]};
+        state.layers = {
+            manifest: {title: "Synthetic", preserved_original_layout: true,
+                       pages: Array(3).fill({width: 420, height: 595}),
+                       data_pages: [{width: 612, height: 792}]},
+            semantic: {nodes: [node]},
+        };
+        state.currentPage = 2;
+        state.viewMode = "native";
+        state.verification = {claimsReport: {failed: 0, passed: 0, total: 0, skipped: 0}};
+        state.searchResults = [{...node, node_ids: [node.id], highlights: [], score: 5}];
+        renderAskTab(document.getElementById("tabContent"));
+    }""")
+    result = page.locator(".result-card.is-best")
+    expect(result).to_contain_text("Source page 3")
+    result.click()
+    indicator = page.locator("#pageIndicator")
+    expect(indicator).to_have_text("Data page 1 of 1")
+    expect(page.locator("#nextPage")).to_be_disabled()
+    expect(page.locator("#pageStage")).to_have_css("width", "612px")
+    expect(page.locator(".pdf-node.selected")).to_contain_text("Third source page")
+    summary = page.evaluate("documentPageLabel(state.layers.manifest, state.layers.semantic)")
+    if summary != "3 PDF pages":
+        raise AssertionError(summary)
+    locations = page.evaluate("""() => {
+        const {document: doc, ask} = syncLiveAiReport();
+        return [doc.pages, doc.data_pages, ask.results[0].source_page, ask.results[0].page];
+    }""")
+    if locations != [3, 1, 3, 1]:
+        raise AssertionError(locations)
+    page.evaluate("""() => {
+        const m = state.layers.manifest;
+        m.pages.length = 1;
+        m.data_pages.push({width: 640, height: 830});
+        renderCurrentPage();
+    }""")
+    page.locator("#nextPage").click()
+    expect(indicator).to_have_text("Data page 2 of 2")
+    expect(page.locator("#pageStage")).to_have_css("width", "640px")
+    # An older wrapper has only the data-page array and no physical count.
+    page.evaluate("delete state.layers.manifest.data_pages; renderCurrentPage()")
+    expect(indicator).to_have_text("Data page 1 of 1")
+    expect(page.locator("#pageStage")).to_have_css("width", "420px")
+    if page.evaluate("documentPageLabel(state.layers.manifest, state.layers.semantic)") != "1 data page":
+        raise AssertionError("Legacy wrapper without a physical count must label the data view")
+    if page.evaluate("documentPageLabel(state.layers.manifest, {extraction: {page_count: 4}})") != "4 PDF pages":
+        raise AssertionError("Legacy layout extraction must keep the original page count")
+    page.evaluate("state.layers.manifest.preserved_original_layout = false; renderCurrentPage()")
+    expect(indicator).to_have_text("Page 1 of 1")
 
 
 class ViewerSmokeTests(unittest.TestCase):
@@ -77,6 +132,7 @@ class ViewerSmokeTests(unittest.TestCase):
                 page.locator("#queryInput").fill("banana dinosaur spaceship")
                 page.locator("#queryInput").press("Enter")
                 expect(page.locator("#tabContent")).to_contain_text("No strong matches found")
+                check_page_navigation(page)
                 self.assertEqual(errors, [])
             except Exception:
                 print(f"Browser errors: {errors}", flush=True)

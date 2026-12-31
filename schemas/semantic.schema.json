@@ -57,6 +57,7 @@
         "page_count": { "type": "integer", "minimum": 1 },
         "region_count": { "type": "integer", "minimum": 0 },
         "pages_without_text": { "$ref": "#/$defs/sourcePages" },
+        "encoded_pages": { "$ref": "#/$defs/sourcePages" },
         "ocr_pages": { "$ref": "#/$defs/sourcePages" },
         "mixed_content_pages": { "$ref": "#/$defs/sourcePages" },
         "image_marker": { "type": "boolean" },

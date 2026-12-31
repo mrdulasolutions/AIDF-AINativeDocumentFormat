@@ -6,6 +6,7 @@ import re
 from typing import Any, Dict, List, Set
 
 from .pdf_engine import extract_text_from_pdf
+from .pdf_pages import decoded_page_text
 
 _NUM_RE = re.compile(r"\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?[KMBkmb%]?")
 _WORD_RE = re.compile(r"[a-z0-9]{3,}")
@@ -34,6 +35,50 @@ def _extract_numbers(text: str) -> Set[str]:
     return out
 
 
+def _compare_page_text(pdf_bytes, semantic, extraction):
+    """Compare words in page order, preserving punctuation and repeated values."""
+    result = {
+        "method": "pypdf_page_text",
+        "status": "unavailable",
+        "consistent": None,
+        "token_overlap": None,
+        "semantic_only_numbers": [],
+        "visual_only_numbers": [],
+        "note": "Could not compare font-decoded page text. Check the PDF manually.",
+    }
+    pages = decoded_page_text(pdf_bytes)
+    if not pages:
+        return result
+    source = [page.split() for page in pages]
+    extracted = [[] for _ in pages]
+    if len(source) != extraction.get("page_count"):
+        return {**result, "status": "page_count_mismatch", "consistent": False}
+    for node in semantic.get("nodes", []):
+        if node.get("type") in ("document", "section"):
+            continue
+        page = node.get("source_page")
+        if type(page) is not int or not 1 <= page <= len(pages) or node.get("type") != "paragraph":
+            return result
+        extracted[page - 1].extend(str(node.get("text") or "").split())
+    if not any(source) and not any(extracted):
+        return {**result, "status": "no_visual_text"}
+    different = [i for i, (a, b) in enumerate(zip(source, extracted), 1) if a != b]
+    visual = "\n".join(pages)
+    structured = "\n".join(" ".join(words) for words in extracted)
+    s_words = _extract_tokens(structured)
+    s_nums, v_nums = _extract_numbers(structured), _extract_numbers(visual)
+    return {
+        **result,
+        "status": "page_text_mismatch" if different else "consistent",
+        "consistent": not different,
+        "different_pages": different,
+        "token_overlap": round(len(s_words & _extract_tokens(visual)) / len(s_words), 3) if s_words else None,
+        "semantic_only_numbers": sorted(s_nums - v_nums)[:25],
+        "visual_only_numbers": sorted(v_nums - s_nums)[:25],
+        "note": "Compared selectable text in page order after whitespace normalization. Images and rendering were not checked.",
+    }
+
+
 def check_visual_semantic_consistency(
     pdf_bytes: bytes,
     semantic: Dict[str, Any],
@@ -51,6 +96,11 @@ def check_visual_semantic_consistency(
             "visual_only_numbers": [],
             "note": "Document is encrypted; visual-vs-semantic check runs after unlock.",
         }
+
+    extraction = semantic.get("extraction") or {}
+    if (semantic.get("source_pdf") and not extraction.get("ocr_pages")
+            and (extraction.get("method") == "pdfium_layout" or extraction.get("encoded_pages"))):
+        return _compare_page_text(pdf_bytes, semantic, extraction)
 
     visual_pages = extract_text_from_pdf(pdf_bytes)
     visual_text = "\n".join(visual_pages)

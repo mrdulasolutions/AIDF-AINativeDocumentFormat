@@ -21,6 +21,9 @@ from .crypto import HybridKeyPair, generate_hybrid_keypair, load_default_signing
 from .encryption import VALID_LOCK_MODES, build_lock_envelope, unlock_envelope
 from .key_providers import KeyWrapper
 from .ledger import create_genesis_ledger
+from .attachment_names import has_manifest_marker, layer_name, portable_names
+from .pdf_pages import page_descriptors, physical_pages
+from .standards import c2pa_bridge_metadata
 from .pdf_engine import EmbeddedFile, PageCanvas, attach_files_non_destructively, build_xmp_metadata, write_hybrid_pdf
 
 
@@ -117,7 +120,7 @@ def lock_container(
         if keypair is None:
             raise ValueError("Managed locking requires a persistent signing key. Set AIDF_KEY_FILE or supply keypair.")
     source = _extract_source_pdf_bytes(container) if mode == "ai_only" else None
-    if source and b"aidf/manifest.json" in source:
+    if source and has_manifest_marker(source):
         raise ValueError("Nested AIDF revisions cannot be kept public. Use full document locking.")
 
     ts = _utc_now()
@@ -217,8 +220,7 @@ def lock_container(
     pol_b = _json_bytes(locked_policy)
     led_b = _json_bytes(new_ledger)
     c2pa_b = _json_bytes({
-        "manifest_version": "c2pa-v2.1-aidf-bridge",
-        "claim_generator": "AIDF Reference Engine",
+        **c2pa_bridge_metadata(),
         "title": stub_title,
         "locked": True,
         "mode": mode,
@@ -227,6 +229,10 @@ def lock_container(
     })
 
     manifest = copy.deepcopy(container.manifest)
+    flat = portable_names(manifest)
+    manifest.pop("data_pages", None)
+    if source:
+        manifest["pages"] = page_descriptors(physical_pages(source))
     manifest["title"] = stub_title
     manifest["subtitle"] = f"Locked ({mode.replace('_', ' ')}) · {lock_env['scheme']}"
     manifest["locked"] = True
@@ -261,9 +267,9 @@ def lock_container(
     }
     manifest_layers: Dict[str, Any] = {}
     for lname, raw in layer_payloads.items():
-        path, rel, imm = LAYER_PATHS.get(lname, (f"aidf/{lname}.json", "Supplement", False))
+        _, rel, imm = LAYER_PATHS.get(lname, (None, "Supplement", False))
         manifest_layers[lname] = {
-            "path": path,
+            "path": layer_name(lname, flat),
             "relationship": rel,
             "sha256": sha256_hex(raw),
             "size_bytes": len(raw),
@@ -274,16 +280,16 @@ def lock_container(
 
     # Never append an encrypted revision to a PDF containing plaintext AIDF layers.
     embedded = [
-        EmbeddedFile("aidf/manifest.json", man_b, relationship="Data", description="AIDF manifest", mod_date=ts),
-        EmbeddedFile("aidf/semantic.json", sem_b, relationship="Data", description="AIDF semantic (locked stub)", mod_date=ts),
-        EmbeddedFile("aidf/provenance.json", layer_payloads["provenance"], relationship="Supplement", description="AIDF provenance", mod_date=ts),
-        EmbeddedFile("aidf/policy.json", pol_b, relationship="Supplement", description="AIDF policy", mod_date=ts),
-        EmbeddedFile("aidf/claims.json", clm_b, relationship="Data", description="AIDF claims (locked stub)", mod_date=ts),
-        EmbeddedFile("aidf/index.json", idx_b, relationship="Supplement", description="AIDF index (locked stub)", mod_date=ts),
-        EmbeddedFile("aidf/state.json", st_b, relationship="Supplement", description="AIDF state (locked stub)", mod_date=ts),
-        EmbeddedFile("aidf/ledger.json", led_b, relationship="Supplement", description="AIDF ledger", mod_date=ts),
-        EmbeddedFile("aidf/c2pa.json", c2pa_b, relationship="Supplement", description="AIDF c2pa (locked stub)", mod_date=ts),
-        EmbeddedFile("aidf/lock.json", lock_bytes, relationship="Supplement", description="AIDF encryption lock envelope", mod_date=ts),
+        EmbeddedFile(layer_name("manifest", flat), man_b, relationship="Data", description="AIDF manifest", mod_date=ts),
+        EmbeddedFile(layer_name("semantic", flat), sem_b, relationship="Data", description="AIDF semantic (locked stub)", mod_date=ts),
+        EmbeddedFile(layer_name("provenance", flat), layer_payloads["provenance"], relationship="Supplement", description="AIDF provenance", mod_date=ts),
+        EmbeddedFile(layer_name("policy", flat), pol_b, relationship="Supplement", description="AIDF policy", mod_date=ts),
+        EmbeddedFile(layer_name("claims", flat), clm_b, relationship="Data", description="AIDF claims (locked stub)", mod_date=ts),
+        EmbeddedFile(layer_name("index", flat), idx_b, relationship="Supplement", description="AIDF index (locked stub)", mod_date=ts),
+        EmbeddedFile(layer_name("state", flat), st_b, relationship="Supplement", description="AIDF state (locked stub)", mod_date=ts),
+        EmbeddedFile(layer_name("ledger", flat), led_b, relationship="Supplement", description="AIDF ledger", mod_date=ts),
+        EmbeddedFile(layer_name("c2pa", flat), c2pa_b, relationship="Supplement", description="AIDF c2pa (locked stub)", mod_date=ts),
+        EmbeddedFile(layer_name("lock", flat), lock_bytes, relationship="Supplement", description="AIDF encryption lock envelope", mod_date=ts),
     ]
     xmp = build_xmp_metadata(
         title=stub_title,
@@ -291,9 +297,10 @@ def lock_container(
         merkle_root=container.provenance["merkle_root"],
         trust_tier="pq-encrypted-locked",
         page_count=len(manifest["pages"]) if mode == "ai_only" else 1,
-        aidf_version="0.3.0",
+        aidf_version=manifest["aidf_version"],
         pq_scheme=lock_env["scheme"],
         ledger_height=new_ledger["height"],
+        manifest_name=layer_name("manifest", flat),
     )
 
     if source:
@@ -314,7 +321,7 @@ def lock_container(
         )
         manifest["pages"] = [{"index": 0, "width": 612.0, "height": 792.0, "unit": "pt", "label": "Locked"}]
         man_b = _json_bytes(manifest)
-        embedded[0] = EmbeddedFile("aidf/manifest.json", man_b, relationship="Data", description="AIDF manifest", mod_date=ts)
+        embedded[0] = EmbeddedFile(layer_name("manifest", flat), man_b, relationship="Data", description="AIDF manifest", mod_date=ts)
         pdf_bytes = write_hybrid_pdf([cover], embedded, title=stub_title, author=locked_by, xmp_metadata=xmp, created_at=ts)
 
     return load_container(pdf_bytes), generated_pq_key
@@ -342,7 +349,7 @@ def unlock_container(
         lock_bytes = container.raw_layers["lock"]
         entry = container.manifest["layers"].get("lock", {})
         if (entry.get("sha256") != sha256_hex(lock_bytes) or entry.get("size_bytes") != len(lock_bytes)
-                or entry.get("path") != "aidf/lock.json" or "original_pdf" not in lock_env["encrypted_layers"]
+                or entry.get("path") != layer_name("lock", portable_names(container.manifest)) or "original_pdf" not in lock_env["encrypted_layers"]
                 or not verify_container(container)["intact"]):
             raise ValueError("Locked document failed verification before managed unlocking.")
     decrypted = unlock_envelope(

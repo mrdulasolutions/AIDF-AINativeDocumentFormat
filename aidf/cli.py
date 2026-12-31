@@ -7,6 +7,7 @@ import base64
 import functools
 import http.server
 import json
+import os
 import re
 import sys
 import tempfile
@@ -140,7 +141,7 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
         mut = "immutable" if info["immutable"] else "mutable/sig"
         print(f"  - {info['path']:<24} [{info['relationship']:<10}] {info['size_bytes']:>7,} B  ({mut})  sha256:{info['sha256'][:12]}...")
     print(f"\nAST Nodes: {len(c.semantic['nodes'])} | Claims: {len(c.claims['assertions'])} | Ledger blocks: {c.ledger['height']}")
-    print(f"C2PA Assertions: {len(c.c2pa.get('assertions', []))} | PDF/A-4f XMP: part={c.xmp.get('pdfaid:part')} conf={c.xmp.get('pdfaid:conformance')}")
+    print(f"AIDF bridge entries (C2PA conformance unverified): {len(c.c2pa.get('assertions', []))} | PDF/A-4f XMP: part={c.xmp.get('pdfaid:part')} conf={c.xmp.get('pdfaid:conformance')}")
     return 0
 
 
@@ -210,7 +211,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     print(f"  Local pattern scan: {scan['disposition'].upper() if scan else 'SKIPPED (LOCKED)'}")
     vs = report.get("visual_semantic_check")
     if vs:
-        print(f"  Text heuristic:    {vs['status'].upper()} (overlap={vs['token_overlap']})")
+        print(f"  Text comparison:   {vs['status'].upper()} ({vs['method']}, overlap={vs['token_overlap']})")
     if report["review_reasons"]:
         print("  Review needed:     " + ", ".join(report["review_reasons"]))
     if args.strict:
@@ -411,6 +412,7 @@ def _cmd_create(args: argparse.Namespace) -> int:
             entities=spec.get("entities"),
             assertions=spec.get("assertions"),
             capabilities=spec.get("capabilities"),
+            portable_names=args.portable,
         )
     else:
         if args.body_file:
@@ -425,6 +427,7 @@ def _cmd_create(args: argparse.Namespace) -> int:
             filename=f"{args.title}.md",
             title_override=args.title,
             author_name=args.author,
+            portable_names=args.portable,
         )
     out = Path(args.output) if args.output else (Path.cwd() / _safe_aidf_filename(doc.manifest["title"]))
     doc.save(out)
@@ -436,6 +439,7 @@ def _cmd_convert(args: argparse.Namespace) -> int:
     c = convert_file_to_aidf(
         args.input, title_override=args.title, author_name=args.author, preserve_layout=not args.rerender,
         pdf_backend=args.pdf_backend, ocr=args.ocr, ocr_language=args.ocr_language,
+        portable_names=args.portable,
     )
     out = Path(args.output) if args.output else Path(args.input).with_suffix(".aidf.pdf")
     c.save(out)
@@ -443,6 +447,42 @@ def _cmd_convert(args: argparse.Namespace) -> int:
     print(f"Converted {args.input} -> {out} ({len(c.pdf_bytes):,} bytes, {mode}, {len(c.semantic['nodes'])} nodes, scan={c.policy['security_scan']['disposition']})")
     if "extraction" in c.semantic:
         print("Extraction", json.dumps(c.semantic["extraction"], ensure_ascii=False))
+    return 0
+
+
+def _cmd_diagnose(args: argparse.Namespace) -> int:
+    from .diagnose import diagnose, format_diagnosis
+
+    with Path(args.file).open("rb") as stream:
+        data = stream.read(64 * 1024 * 1024 + 1)
+    report = diagnose(data)
+    print(json.dumps(report, indent=2) if args.json else format_diagnosis(report))
+    return 0 if report["ok"] else 1
+
+
+def _cmd_export_ai(args: argparse.Namespace) -> int:
+    from .ai_export import export_ai
+
+    source = Path(args.file)
+    extension = ".ai.json" if args.format == "json" else ".ai.md"
+    dest = Path(args.output) if args.output else source.with_suffix(extension)
+    with source.open("rb") as stream:
+        data = stream.read(64 * 1024 * 1024 + 1)
+    if len(data) > 64 * 1024 * 1024:
+        raise ValueError("AI export input exceeds 64 MiB.")
+    try:
+        doc = load_container(data)
+        output = export_ai(doc, format=args.format)
+    except (KeyError, TypeError, IndexError, AttributeError, RecursionError) as exc:
+        raise ValueError("Could not read the AIDF layers.") from exc
+    # Never follow a final symlink or replace the PDF, a key, or a prior export.
+    with os.fdopen(os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as stream:
+        stream.write(output)
+    print(f"Saved unsigned AI companion to {dest}")
+    if doc.policy["capabilities"].get("allow_external_egress") is not True:
+        print("Local use only. The document policy disallows external sharing.")
+    else:
+        print("Review the content and policy before sharing. Nothing was uploaded.")
     return 0
 
 
@@ -1169,6 +1209,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 def main(argv: Optional[List[str]] = None) -> int:
     from . import __version__
     parser = argparse.ArgumentParser(prog="aidf", description=f"AIDF v{__version__} — PQ-Hybrid AI-Native Document Container CLI")
+    parser.add_argument("--version", action="version", version=f"AIDF {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_demo = sub.add_parser("demo", help="Generate flagship AIDF PQ-hybrid demo .aidf.pdf")
@@ -1267,7 +1308,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_std.add_argument("--json", action="store_true", help="Emit machine-readable results")
     p_std.set_defaults(func=_cmd_standards)
 
-    p_c2 = sub.add_parser("c2pa", help="Export C2PA Content Credentials bridge JSON")
+    p_c2 = sub.add_parser("c2pa", help="Export AIDF bridge JSON. Use standards --credentials to check for an embedded credential.")
     p_c2.add_argument("file")
     p_c2.set_defaults(func=_cmd_c2pa)
 
@@ -1277,6 +1318,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_crt.add_argument("--body", default=None, help="Inline Markdown or plain text body")
     p_crt.add_argument("--body-file", default=None, help="Read Markdown/text body from file")
     p_crt.add_argument("--spec", default=None, help="Path to structured JSON document spec (blocks, entities, assertions)")
+    p_crt.add_argument("--portable", action="store_true", help="Use flat attachment names (requires a compatible AIDF reader)")
     p_crt.add_argument("-o", "--output", default=None)
     p_crt.set_defaults(func=_cmd_create)
 
@@ -1289,7 +1331,20 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_cvt.add_argument("--pdf-backend", choices=["basic", "layout"], default="basic", help="Optional PDFium page layout extraction")
     p_cvt.add_argument("--ocr", action="store_true", help="Run local OCR on textless pages with the layout backend")
     p_cvt.add_argument("--ocr-language", default="eng", help="Installed Tesseract language code")
+    p_cvt.add_argument("--portable", action="store_true", help="Use flat attachment names (requires a compatible AIDF reader)")
     p_cvt.set_defaults(func=_cmd_convert)
+
+    p_diag = sub.add_parser("diagnose", help="Inspect AIDF discovery, PDF attachments and compatibility locally")
+    p_diag.add_argument("file")
+    p_diag.add_argument("--json", action="store_true", help="Emit machine-readable diagnostics")
+    p_diag.set_defaults(func=_cmd_diagnose)
+
+    p_ai = sub.add_parser("export", help="Write a local, policy-filtered AI companion")
+    p_ai.add_argument("file")
+    p_ai.add_argument("--ai", action="store_true", required=True, help="Export readable document content")
+    p_ai.add_argument("--format", choices=("json", "markdown"), default="json")
+    p_ai.add_argument("-o", "--output", help="New file (default .ai.json or .ai.md beside the source)")
+    p_ai.set_defaults(func=_cmd_export_ai)
 
     p_exp = sub.add_parser("export-blueprint", help="Export an AIDF PDF as AI-editable Blueprint JSON")
     p_exp.add_argument("file")

@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import re
 import unicodedata
 import zlib
+
+from .attachment_names import is_reserved, layer_name, portable_names
 
 
 _MAX_PDF = 64 * 1024 * 1024
@@ -195,13 +198,21 @@ def _active_features(root, raw):
 
 def _expected(layers):
     _require(isinstance(layers, dict) and 0 < len(layers) <= _MAX_FILES, "invalid_layers")
+    manifest = layers.get("manifest", b"{}")
+    _require(isinstance(manifest, bytes) and len(manifest) <= _MAX_FILE, "invalid_layers")
+    try:
+        directory = json.loads(manifest)
+        _require(isinstance(directory, dict), "invalid_layers")
+        flat = portable_names(directory)
+    except (ValueError, RecursionError) as exc:
+        raise _Unsupported("invalid_layers") from exc
     expected, total = {}, 0
     for layer, data in layers.items():
         _require(isinstance(layer, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", layer)
                  and isinstance(data, bytes) and len(data) <= _MAX_FILE, "invalid_layers")
         total += len(data)
         _require(total <= _MAX_PDF, "attachment_limit")
-        expected[f"aidf/{layer}.json"] = _digest(data)
+        expected[layer_name(layer, flat)] = _digest(data)
     return expected
 
 
@@ -247,7 +258,7 @@ def compare_attachments(reference: bytes, candidate: bytes, raw_layers: dict[str
         if len(inventories) != 2:
             return result
         result["layers_match"] = all(
-            {k: v[0] for k, v in view.items() if k.casefold().startswith("aidf/")} == digests
+            {k: v[0] for k, v in view.items() if is_reserved(k)} == digests
             for inventory, digests in zip(inventories, (expected, updated)) for view in inventory
         )
         if not result["layers_match"]:

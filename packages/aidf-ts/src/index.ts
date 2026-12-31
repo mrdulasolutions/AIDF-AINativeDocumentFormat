@@ -40,7 +40,7 @@ export async function verifyDocument(doc: AIDFDocument) {
   for (const ln of ["claims", "index", "policy", "semantic"] as const) {
     const raw = doc.rawLayers[ln], entry = doc.manifest.layers[ln];
     if (raw === undefined) throw new Error(`Missing signed layer: ${ln}`);
-    if (entry?.immutable !== true || entry.path !== `aidf/${ln}.json` ||
+    if (entry?.immutable !== true || entry.path !== `aidf${doc.manifest.attachment_naming === "portable" ? "-" : "/"}${ln}.json` ||
         entry.size_bytes !== new TextEncoder().encode(raw).length ||
         entry.sha256 !== await sha256Hex(raw) ||
         canonicalJson(JSON.parse(raw)) !== canonicalJson(doc[ln])) manifestOk = false;

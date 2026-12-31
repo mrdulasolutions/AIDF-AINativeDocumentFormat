@@ -92,6 +92,7 @@ export async function parseAidfPdf(input: ArrayBuffer | Uint8Array): Promise<AID
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const rawLayers: Record<string, string> = {};
   const parsed: Record<string, unknown> = {};
+  let naming: "legacy" | "portable" | undefined;
 
   for (const fn of fspecs) {
     const fo = readObj(fn);
@@ -99,8 +100,12 @@ export async function parseAidfPdf(input: ArrayBuffer | Uint8Array): Promise<AID
     const rm = fo.text.match(/\/EF\s*<<[^>]*(?:\/UF|\/F)\s+(\d+)\s+\d+\s+R/);
     if (!nm || !rm) continue;
     const path = unescapePdfString(nm[1] || nm[2]);
-    if (!/^aidf\/[a-z]+\.json$/.test(path)) continue;
-    const shortName = path.replace(/^aidf\//, "").replace(/\.json$/, "");
+    const match = /^aidf([/-])(manifest|semantic|provenance|policy|claims|index|state|ledger|c2pa|lock)\.json$/.exec(path);
+    if (!match) continue;
+    const mode = match[1] === "-" ? "portable" : "legacy";
+    if (naming && naming !== mode) throw new Error("Mixed AIDF attachment naming.");
+    naming = mode;
+    const shortName = match[2];
     if (Object.hasOwn(rawLayers, shortName)) throw new Error(`Ambiguous AIDF attachment: ${path}`);
     const so = readObj(parseInt(rm[1], 10));
     const sm = so.text.match(/stream\r?\n/);
@@ -121,11 +126,15 @@ export async function parseAidfPdf(input: ArrayBuffer | Uint8Array): Promise<AID
     throw new Error("Not a valid AIDF container (missing manifest/semantic).");
   }
 
+  const manifest = parsed.manifest as AIDFDocument["manifest"];
+  if ((manifest.attachment_naming ?? "legacy") !== naming) {
+    throw new Error("AIDF attachment names disagree with the manifest.");
+  }
   return {
     pdfBytes,
     revisions,
     rawLayers,
-    manifest: parsed.manifest as AIDFDocument["manifest"],
+    manifest,
     semantic: parsed.semantic as AIDFDocument["semantic"],
     provenance: parsed.provenance as AIDFDocument["provenance"],
     policy: parsed.policy as AIDFDocument["policy"],
