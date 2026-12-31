@@ -1208,9 +1208,18 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
 def main(argv: Optional[List[str]] = None) -> int:
     from . import __version__
-    parser = argparse.ArgumentParser(prog="aidf", description=f"AIDF v{__version__} — PQ-Hybrid AI-Native Document Container CLI")
+    prog = "aidf-preview" if Path(sys.argv[0]).stem == "aidf-preview" else "aidf"
+    parser = argparse.ArgumentParser(
+        prog=prog,
+        description=f"AIDF v{__version__} — Work with PDFs and their signed data layers.",
+        epilog="Run '%(prog)s help COMMAND' for details, for example '%(prog)s help convert'.",
+    )
     parser.add_argument("--version", action="version", version=f"AIDF {__version__}")
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = parser.add_subparsers(title="commands", dest="command", metavar="COMMAND", required=True)
+
+    p_help = sub.add_parser("help", help="List commands or show help for one command")
+    p_help.add_argument("topic", nargs="?", metavar="COMMAND", choices=sub.choices,
+                        help="Command to describe, for example 'convert' or 'verify'")
 
     p_demo = sub.add_parser("demo", help="Generate flagship AIDF PQ-hybrid demo .aidf.pdf")
     p_demo.add_argument("-o", "--output", default=None)
@@ -1447,7 +1456,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_srv.add_argument("--key-file", default=None, help="Path to persistent PQ-hybrid signing keypair JSON")
     p_srv.set_defaults(func=_cmd_serve)
 
-    args = parser.parse_args(argv)
+    arguments = sys.argv[1:] if argv is None else argv
+    args = parser.parse_args(arguments or ["help"])
+    if args.command == "help":
+        target = sub.choices[args.topic] if args.topic else parser
+        target.print_help()
+        return 0
     try:
         return args.func(args)
     except (ValueError, OSError, RuntimeError, ImportError) as exc:

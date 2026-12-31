@@ -8,6 +8,10 @@ AIDF is a beta reference implementation for sharing a PDF and structured data in
 
 For example, a publisher can export a report with its table data and a rule that checks the total. A reader can check the signed data before using it. **The publisher still needs to review the pages and the data together.** A signature cannot tell you whether the reported numbers are true.
 
+## Terminal help
+
+Run `aidf --help` to list commands and `aidf convert --help` to see a command's options. Development builds also accept `aidf`, `aidf help` and `aidf help convert`.
+
 ## Try the example
 
 Use Python 3.9+ and Node.js 24+ for the full workflow. The core Python package has no required pip dependencies. Verification works with Python alone. Signing uses Python `cryptography` or Node's OpenSSL backend by default. Encryption, encrypted key files and the TypeScript tests use Node.

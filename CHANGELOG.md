@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Run `aidf` or `aidf help` to list commands. Use `aidf help COMMAND` for the same options as `aidf COMMAND --help`.
+
 - Added `aidf diagnose`, `aidf --version` and a local `aidf export --ai` command for filtered JSON or Markdown companions.
 - Added explicit XMP discovery fields and a PDF 2.0 or newer active catalog version for incremental wrappers. `create --portable` and `convert --portable` opt into flat attachment names. Updated the Python, browser and TypeScript readers to accept both naming schemes.
 - Added synthetic model discovery trials with separate controls for visible text, identifying an AIDF file, reading embedded content and using a companion.
